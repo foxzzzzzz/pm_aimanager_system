@@ -53,14 +53,16 @@
         <picker mode="date" bindchange="onDueDate"><view class="field picker-field">{{dueDate || '请选择日期'}} <text>›</text></view></picker>
       </view>
       <view wx:if="{{editingIssueId}}" class="field-block">
-        <text class="field-label">问题状态</text>
-        <picker range="{{statusOptions}}" value="{{statusIndex}}" bindchange="onStatus"><view class="field picker-field">{{statusOptions[statusIndex]}} <text>›</text></view></picker>
+        <text class="field-label">问题状态：{{statusOptions[statusIndex]}}</text>
+        <text class="muted">请先保存其他修改，再申请状态变更；申请需项目经理审批。</text>
+        <button size="mini" disabled="{{creating || actionIssueId !== ''}}" data-id="{{editingIssueId}}" bindtap="requestStatusChange">申请变更状态</button>
       </view>
       <view class="form-actions">
         <button class="secondary-action" disabled="{{creating}}" bindtap="cancelEdit">取消</button>
-        <button class="primary submit-action" loading="{{creating}}" disabled="{{creating}}" bindtap="createIssue">{{editingIssueId ? '保存修改' : '提交新增审批'}}</button>
+        <button class="primary submit-action" loading="{{creating}}" disabled="{{creating || actionIssueId !== ''}}" bindtap="createIssue">{{editingIssueId ? '保存修改' : '提交新增审批'}}</button>
       </view>
     </view>
+    <view wx:if="{{statusHistoryError}}" class="card error-state"><text>状态申请记录加载失败，可重试查看审批结果。</text><button bindtap="loadIssues">重新加载</button></view>
     <view wx:if="{{loading}}" class="card loading-state">正在加载问题…</view>
     <view wx:if="{{!loading && loadError}}" class="card error-state">
       <text class="error-title">问题加载失败</text>
@@ -69,7 +71,7 @@
     </view>
     <view wx:if="{{!loading && !loadError && issues.length === 0}}" class="card empty-state">当前项目暂无重难点问题</view>
     <view wx:if="{{!loading && !loadError}}" wx:for="{{issues}}" wx:key="id" id="issue-{{item.id}}" class="card issue-card {{focusedIssueId === item.id ? 'focused-issue' : ''}}">
-      <view class="issue-tags"><text class="tag">{{item.status}}</text><text class="risk-tag {{item.risk}}">{{item.riskLabel}}</text></view>
+      <view class="issue-tags"><text class="tag">{{item.status}}</text><text wx:if="{{item.pendingStatus}}" class="tag">待审批 → {{item.pendingStatus}}</text><text class="risk-tag {{item.risk}}">{{item.riskLabel}}</text></view>
       <text class="issue-title">{{item.description}}</text>
       <text class="muted">影响：{{item.impact}}</text>
       <text class="muted">提交时间：{{item.createdAtLabel}}</text>
@@ -79,8 +81,15 @@
       <view wx:if="{{item.owner_name === currentMemberName && item.status !== '已关闭'}}" class="issue-actions">
         <button class="issue-action edit-action" disabled="{{actionIssueId !== ''}}" data-id="{{item.id}}" data-revision="{{item.revision}}" bindtap="editIssue">编辑</button>
         <button wx:if="{{item.status === '待处理'}}" class="issue-action progress-action" loading="{{actionIssueId === item.id}}" disabled="{{actionIssueId !== ''}}" data-id="{{item.id}}" data-revision="{{item.revision}}" bindtap="startIssue">开始处理</button>
+        <button class="issue-action progress-action" disabled="{{actionIssueId !== ''}}" data-id="{{item.id}}" bindtap="requestStatusChange">申请变更状态</button>
         <button class="issue-action danger-action" loading="{{actionIssueId === item.id}}" disabled="{{actionIssueId !== ''}}" data-id="{{item.id}}" data-revision="{{item.revision}}" bindtap="deleteIssue">作废</button>
       </view>
+    </view>
+    <view wx:for="{{statusProposals}}" wx:key="id" class="card">
+      <text>{{item.issue_description}}</text>
+      <text class="muted">状态申请：{{item.original_status}} → {{item.proposed_status}}</text>
+      <text class="muted">{{item.status === 'pending' ? (item.is_stale ? '待审批 · 已过期，请联系项目经理驳回' : '待项目经理审批') : item.status === 'approved' ? '已批准' : '已驳回'}}</text>
+      <text wx:if="{{item.resolution_reason}}" class="muted">审批说明：{{item.resolution_reason}}</text>
     </view>
   </block>
 </view>

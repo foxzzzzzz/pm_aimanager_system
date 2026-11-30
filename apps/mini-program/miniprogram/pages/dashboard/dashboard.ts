@@ -7,7 +7,7 @@ import {
 } from "../../services/milestone-view.js";
 import { formatDateTime, labelPlanState, presentPlan } from "../../services/presentation.js";
 import type { MilestoneFilterKey } from "../../services/milestone-view.js";
-import type { ChangeProposal, IssueCreateProposal, IssueDeleteProposal, Milestone, MobileDashboard } from "../../types";
+import type { ChangeProposal, IssueCreateProposal, IssueDeleteProposal, IssueStatusProposal, Milestone, MobileDashboard } from "../../types";
 
 interface MilestoneTapEvent { currentTarget: { dataset: { code: string } } }
 interface ProposalTapEvent { currentTarget: { dataset: { id: string; version: number } } }
@@ -43,6 +43,8 @@ Page({
     proposals: [] as ChangeProposal[],
     issueCreateProposals: [] as IssueCreateProposal[],
     issueDeleteProposals: [] as IssueDeleteProposal[],
+    issueStatusProposals: [] as IssueStatusProposal[],
+    statusProposalsError: false,
     milestoneFilters: [] as ReturnType<typeof buildMilestoneFilters>,
     primaryMilestoneFilters: [] as ReturnType<typeof buildMilestoneFilters>,
     moreFilterLabel: "更多筛选",
@@ -73,7 +75,7 @@ Page({
     if (!this.data.dashboard) this.setData({ loading: true, loadError: false });
     try {
       const dashboard = await api.dashboard(this.data.projectId);
-      const [proposals, issueCreateProposals, issueDeleteProposals] = await Promise.all([
+      const [proposals, issueCreateProposals, issueDeleteProposals, issueStatusProposals] = await Promise.all([
         api.approvableProposals(this.data.projectId).catch(() => [] as ChangeProposal[]),
         dashboard.is_project_manager
           ? api.issueCreateProposals(this.data.projectId)
@@ -81,6 +83,7 @@ Page({
         dashboard.is_project_manager
           ? api.issueDeleteProposals(this.data.projectId)
           : Promise.resolve([] as IssueDeleteProposal[]),
+        dashboard.is_project_manager ? api.issueStatusProposals(this.data.projectId).catch(() => null) : Promise.resolve([] as IssueStatusProposal[]),
       ]);
       const today = dashboard.business_date;
       const upcomingDays = runtimeConfig.milestoneUpcomingDays;
@@ -108,6 +111,8 @@ Page({
           ),
           dueDateLabel: item.issue.due_date,
         })),
+        issueStatusProposals: (issueStatusProposals || []).filter((item) => item.status === "pending"),
+        statusProposalsError: issueStatusProposals === null,
         milestoneFilters,
         primaryMilestoneFilters: milestoneFilters.filter(
           (filter) => ["todo", "upcoming", "overdue"].includes(filter.key),
@@ -189,6 +194,32 @@ Page({
       wx.showToast({ title: action === "approve" ? "审批已通过" : "申请已驳回", icon: "success" });
     } catch (error) {
       wx.showToast({ title: (error as Error).message, icon: "none" });
+    } finally {
+      this.setData({ resolvingIssueProposalId: "" });
+    }
+  },
+  async resolveIssueStatusProposal(event: WechatMiniprogram.TouchEvent) {
+    const id = event.currentTarget.dataset.id as string;
+    const action = event.currentTarget.dataset.action as "approve" | "reject";
+    if (this.data.resolvingIssueProposalId) return;
+    this.setData({ resolvingIssueProposalId: id });
+    try {
+      if (action === "approve") {
+        await api.approveIssueStatusProposal(id);
+      } else {
+        const confirmation = await wx.showModal({
+          title: "驳回问题状态申请", content: "请输入驳回原因", editable: true,
+          placeholderText: "驳回原因（必填）", confirmText: "确认驳回",
+        });
+        const reason = confirmation.content?.trim();
+        if (!confirmation.confirm || !reason) return;
+        await api.rejectIssueStatusProposal(id, reason);
+      }
+      const refreshed = await this.loadDashboard(false);
+      wx.showToast({ title: refreshed ? "审批已完成" : "审批已完成，请刷新", icon: refreshed ? "success" : "none" });
+    } catch (error) {
+      wx.showToast({ title: (error as Error).message, icon: "none" });
+      await this.loadDashboard(false);
     } finally {
       this.setData({ resolvingIssueProposalId: "" });
     }

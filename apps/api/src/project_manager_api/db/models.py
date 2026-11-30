@@ -5,7 +5,18 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from project_manager_api.db.base import Base
@@ -207,6 +218,39 @@ class IssueDeleteProposal(Base):
     )
     expected_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(32), default=ProposalStatus.PENDING, nullable=False
+    )
+    submitted_by_actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    resolved_by_actor_id: Mapped[str | None] = mapped_column(String(128))
+    resolution_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    issue: Mapped[Issue] = relationship()
+
+
+class IssueStatusProposal(Base):
+    __tablename__ = "issue_status_proposals"
+    __table_args__ = (
+        Index(
+            "uq_issue_status_proposals_pending_issue", "issue_id", unique=True,
+            sqlite_where=text("status = 'pending'"),
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    issue_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("issues.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    expected_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    original_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    proposed_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    owner_name: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(
         String(32), default=ProposalStatus.PENDING, nullable=False
     )

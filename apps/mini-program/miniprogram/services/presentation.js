@@ -24,6 +24,8 @@ const messageTypeLabels = {
   issue_create_rejected: "新增审批驳回",
   issue_delete_approved: "删除审批通过",
   issue_delete_rejected: "删除审批驳回",
+  issue_status_approved: "状态审批通过",
+  issue_status_rejected: "状态审批驳回",
 };
 
 export const labelPlanState = (value) => planStateLabels[value] || "未知状态";

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from typing import Any
 
@@ -74,6 +75,12 @@ class IssueCreate(BaseModel):
         if values and not normalized:
             raise ValueError("issue RACI member names cannot be blank")
         return normalized
+
+
+class IssueStatusProposalCreate(BaseModel):
+    issue_id: uuid.UUID
+    expected_revision: int = Field(ge=1)
+    status: str = Field(pattern="^(待处理|处理中|待验证|已解决)$")
 
 
 class IssueUpdate(BaseModel):

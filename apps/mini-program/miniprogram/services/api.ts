@@ -4,6 +4,7 @@ import type {
   Issue,
   IssueCreateProposal,
   IssueDeleteProposal,
+  IssueStatusProposal,
   Message,
   MobileDashboard,
   MyTaskProject,
@@ -59,6 +60,14 @@ export const api = {
     request<IssueDeleteProposal>(`/mobile/issue-delete-proposals/${proposalId}/approve`, "POST"),
   rejectIssueDeleteProposal: (proposalId: string, reason: string) =>
     request<IssueDeleteProposal>(`/mobile/issue-delete-proposals/${proposalId}/reject`, "POST", { reason }),
+  issueStatusProposals: (projectId: string) =>
+    request<IssueStatusProposal[]>(`/mobile/projects/${projectId}/issue-status-proposals`),
+  createIssueStatusProposal: (projectId: string, data: WechatMiniprogram.IAnyObject) =>
+    request<IssueStatusProposal>(`/mobile/projects/${projectId}/issue-status-proposals`, "POST", data),
+  approveIssueStatusProposal: (id: string) =>
+    request<IssueStatusProposal>(`/mobile/issue-status-proposals/${id}/approve`, "POST"),
+  rejectIssueStatusProposal: (id: string, reason: string) =>
+    request<IssueStatusProposal>(`/mobile/issue-status-proposals/${id}/reject`, "POST", { reason }),
   updateIssue: (issueId: string, data: WechatMiniprogram.IAnyObject) =>
     request<Issue>(`/mobile/issues/${issueId}`, "PATCH", data),
   deleteIssue: (issueId: string, data: WechatMiniprogram.IAnyObject) =>

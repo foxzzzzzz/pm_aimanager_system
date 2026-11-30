@@ -940,7 +940,7 @@ def test_mobile_issue_message_center_and_natural_language_prefill(
     updated = client.patch(
         f"/api/v1/mobile/issues/{issue_id}",
         headers={**member_headers, "X-Idempotency-Key": "mobile-issue-update"},
-        json={"expected_revision": 1, "status": "处理中"},
+        json={"expected_revision": 1, "impact": "更新问题影响"},
     )
     assert updated.status_code == 200
     assert updated.json()["revision"] == 2

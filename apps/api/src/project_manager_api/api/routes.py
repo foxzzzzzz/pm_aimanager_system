@@ -25,6 +25,7 @@ from project_manager_api.api.schemas import (
     InvitationAccept,
     IssueCreate,
     IssueDelete,
+    IssueStatusProposalCreate,
     IssueUpdate,
     MemberInvitationCreate,
     MilestoneUpdateCreate,
@@ -650,6 +651,82 @@ def reject_mobile_issue_delete_proposal(
         lambda: MobileService(
             session, request.app.state.settings, user
         ).reject_issue_delete_proposal(proposal_id, payload.reason),
+    )
+
+
+@router.post("/mobile/projects/{project_id}/issue-status-proposals", status_code=201)
+def create_mobile_issue_status_proposal(
+    project_id: uuid.UUID,
+    payload: IssueStatusProposalCreate,
+    request: Request,
+    session: SessionDependency,
+    user: MobileUserDependency,
+    request_key: IdempotencyDependency,
+) -> JSONResponse:
+    return _execute_idempotent(
+        session, f"mobile:{user.id}", request_key, request.method, request.url.path,
+        201, _request_hash(payload),
+        lambda: MobileService(session, request.app.state.settings, user)
+        .create_issue_status_proposal(project_id, payload),
+    )
+
+
+@router.get("/mobile/projects/{project_id}/issue-status-proposals")
+def list_mobile_issue_status_proposals(
+    project_id: uuid.UUID,
+    request: Request,
+    session: SessionDependency,
+    user: MobileUserDependency,
+) -> list[dict[str, Any]]:
+    return MobileService(
+        session, request.app.state.settings, user
+    ).list_issue_status_proposals(project_id)
+
+
+@router.post("/mobile/issue-status-proposals/{proposal_id}/approve")
+def approve_mobile_issue_status_proposal(
+    proposal_id: uuid.UUID,
+    request: Request,
+    session: SessionDependency,
+    user: MobileUserDependency,
+    request_key: IdempotencyDependency,
+) -> JSONResponse:
+    actor_id = f"mobile:{user.id}"
+    return _execute_idempotent(
+        session,
+        actor_id,
+        request_key,
+        request.method,
+        request.url.path,
+        200,
+        _request_hash({}),
+        lambda: MobileService(
+            session, request.app.state.settings, user
+        ).resolve_issue_status_proposal(proposal_id),
+    )
+
+
+@router.post("/mobile/issue-status-proposals/{proposal_id}/reject")
+def reject_mobile_issue_status_proposal(
+    proposal_id: uuid.UUID,
+    payload: RejectRequest,
+    request: Request,
+    session: SessionDependency,
+    user: MobileUserDependency,
+    request_key: IdempotencyDependency,
+) -> JSONResponse:
+    actor_id = f"mobile:{user.id}"
+    return _execute_idempotent(
+        session,
+        actor_id,
+        request_key,
+        request.method,
+        request.url.path,
+        200,
+        _request_hash(payload),
+        lambda: MobileService(
+            session, request.app.state.settings, user
+        ).resolve_issue_status_proposal(proposal_id, payload.reason),
     )
 
 
