@@ -117,6 +117,9 @@ export default function ImportPage({ project, onPublished, onProjectCreated }: P
         >
           <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 4 }}>
             <Descriptions.Item label="文件">{record.filename}</Descriptions.Item>
+            {record.report.document_version && (
+              <Descriptions.Item label="文档版本">{record.report.document_version}</Descriptions.Item>
+            )}
             <Descriptions.Item label="状态"><Tag color="green">{record.status}</Tag></Descriptions.Item>
             <Descriptions.Item label="规格">{record.report.counts.product_specs}</Descriptions.Item>
             <Descriptions.Item label="计划节点">{record.report.counts.milestones}</Descriptions.Item>

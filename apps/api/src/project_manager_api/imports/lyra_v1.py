@@ -57,7 +57,7 @@ class LyraTemplateV1Parser:
         source_sha256 = hashlib.sha256(source_path.read_bytes()).hexdigest()
         document_version, project = self._parse_identity(workbook)
         product_specs = self._parse_product_specs(workbook)
-        members = self._parse_members(workbook)
+        members = self._parse_members(workbook, document_version)
         plan_versions = self._parse_plan_versions(workbook)
         milestones = self._parse_milestones(workbook)
         self._validate_semantics(workbook, members, milestones)
@@ -77,6 +77,7 @@ class LyraTemplateV1Parser:
         warnings = self._build_warnings(draft)
         report = ImportReport(
             template=self.manifest.identifier,
+            document_version=document_version,
             source_sha256=source_sha256,
             counts=ImportCounts(
                 product_specs=len(product_specs),
@@ -181,12 +182,37 @@ class LyraTemplateV1Parser:
             )
         return items
 
-    def _parse_members(self, workbook: Workbook) -> list[ProjectMemberDraft]:
+    def _team_last_row(self, workbook: Workbook, document_version: str) -> int:
+        config = self.manifest.team
+        for layout in config.layouts:
+            matches = [self._marker_matches(workbook, marker) for marker in layout.markers]
+            trailing_members = any(matches) and not all(matches) and any(
+                _cell_text(workbook[config.sheet][f"{config.columns[key]}{row}"].value)
+                for row in range(config.last_row + 1, layout.last_row + 1)
+                for key in ("role", "name")
+            )
+            if (
+                document_version in layout.document_versions
+                or all(matches)
+                or (any(matches) and trailing_members)
+            ):
+                for marker, matches_marker in zip(layout.markers, matches, strict=True):
+                    if not matches_marker:
+                        raise WorkbookValidationError(
+                            f"invalid required marker at {marker.sheet}!{marker.cell}"
+                        )
+                return layout.last_row
+        return config.last_row
+
+    def _parse_members(
+        self, workbook: Workbook, document_version: str
+    ) -> list[ProjectMemberDraft]:
         config = self.manifest.team
         sheet = workbook[config.sheet]
         members: list[ProjectMemberDraft] = []
         member_indexes: dict[str, int] = {}
-        for row_number in range(config.first_row, config.last_row + 1):
+        last_row = self._team_last_row(workbook, document_version)
+        for row_number in range(config.first_row, last_row + 1):
             values = {
                 key: _cell_text(sheet[f"{column}{row_number}"].value)
                 for key, column in config.columns.items()

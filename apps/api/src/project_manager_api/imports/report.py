@@ -12,6 +12,7 @@ class ImportCounts(BaseModel):
 
 class ImportReport(BaseModel):
     template: str
+    document_version: str | None = None
     source_sha256: str
     counts: ImportCounts
     warnings: list[str] = Field(default_factory=list)

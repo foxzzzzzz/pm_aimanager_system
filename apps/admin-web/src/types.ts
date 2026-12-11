@@ -121,6 +121,7 @@ export interface ImportRecord {
   diff: DiffEntry[];
   diff_count: number;
   report: {
+    document_version?: string;
     counts: {
       product_specs: number;
       members: number;

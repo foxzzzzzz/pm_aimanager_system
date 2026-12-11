@@ -1,4 +1,4 @@
-# V1.4 workbook layout; this is the structural version, not the document title version.
+# V1.4/V1.5 workbook layout; this is the structural version, not the document title version.
 template_id: lyra_project_spec
 template_version: "1.1"
 # Projects first published using this predecessor retain their original node codes.
@@ -46,6 +46,14 @@ team:
   first_row: 5
   last_row: 26
   project_manager_role: 项目经理
+  # Document hints require validation; both markers identify renamed V1.5 workbooks.
+  # last_row includes the two inserted roles and the shifted business owners.
+  layouts:
+    - document_versions: [V1.5]
+      last_row: 28
+      markers:
+        - {sheet: 项目团队构成, cell: B23, equals: 认证专员}
+        - {sheet: 项目团队构成, cell: B24, equals: 品质执行}
   columns:
     role: B
     name: C

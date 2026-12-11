@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Self
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 
 class Marker(BaseModel):
@@ -19,11 +19,18 @@ class ProductSpecConfig(BaseModel):
     columns: dict[str, str]
 
 
+class TeamLayout(BaseModel):
+    document_versions: list[str]
+    markers: list[Marker] = Field(min_length=1)
+    last_row: int
+
+
 class TeamConfig(BaseModel):
     sheet: str
     first_row: int
     last_row: int
     project_manager_role: str
+    layouts: list[TeamLayout] = Field(default_factory=list)
     columns: dict[str, str]
 
 
