@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 
 class ProjectCreate(BaseModel):
@@ -126,6 +126,18 @@ class InvitationAccept(BaseModel):
     invitation_token: str = Field(min_length=16, max_length=512)
     phone: str | None = Field(default=None, min_length=6, max_length=32)
     phone_code: str | None = Field(default=None, min_length=1, max_length=512)
+
+
+class ExecutiveInvitationCreate(BaseModel):
+    display_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+    ]
+
+
+class ExecutiveInvitationAccept(BaseModel):
+    invitation_token: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=16, max_length=512)
+    ]
 
 
 class MilestoneUpdateCreate(BaseModel):

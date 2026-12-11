@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import yaml
+from pytest import MonkeyPatch
 
 from project_manager_api.settings import AppSettings
 
@@ -48,6 +49,29 @@ def test_example_config_does_not_contain_real_secrets() -> None:
 
     forbidden = ("sk-", "AKID", "BEGIN PRIVATE KEY")
     assert not any(value in config_text for value in forbidden)
+
+
+def test_executive_access_reads_separate_token_and_policy_from_config(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    config = yaml.safe_load((ROOT / "config/app.example.yaml").read_text(encoding="utf-8"))
+    config["executive_access"] = {
+        "admin_actor_id": "company-admin",
+        "admin_api_token_env": "CUSTOM_EXECUTIVE_TOKEN",
+        "invitation_days": 2,
+    }
+    custom_config = tmp_path / "app.yaml"
+    custom_config.write_text(yaml.safe_dump(config), encoding="utf-8")
+    monkeypatch.setenv("APP_CONFIG_PATH", str(custom_config))
+    monkeypatch.setenv("ADMIN_API_TOKEN", "project-token")
+    monkeypatch.setenv("CUSTOM_EXECUTIVE_TOKEN", "system-token")
+
+    settings = AppSettings.from_environment()
+
+    assert settings.admin_api_token == "project-token"
+    assert settings.executive_admin_api_token == "system-token"
+    assert settings.executive_admin_actor_id == "company-admin"
+    assert settings.executive_invitation_days == 2
 
 
 def test_production_channel_and_cors_settings_can_be_overridden_by_environment(

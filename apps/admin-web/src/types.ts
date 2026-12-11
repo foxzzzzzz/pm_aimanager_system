@@ -210,6 +210,26 @@ export interface MemberInvitation extends MemberBinding {
   entry_generation_error: string | null;
 }
 
+export interface ExecutiveInvitation {
+  id: string;
+  display_name: string;
+  status: "invited" | "pending_review" | "active" | "revoked";
+  user_id: string | null;
+  applicant_display_name?: string | null;
+  invitation_expires_at: string;
+  created_at: string;
+  accepted_at: string | null;
+  approved_at: string | null;
+  revoked_at: string | null;
+  created_by_actor_id: string;
+  approved_by_actor_id: string | null;
+  revoked_by_actor_id: string | null;
+}
+
+export interface ExecutiveInvitationCreateResult extends ExecutiveInvitation {
+  invitation_token: string;
+}
+
 export interface ChangeProposal {
   id: string;
   milestone_code: string;

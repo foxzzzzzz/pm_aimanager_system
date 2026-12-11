@@ -74,6 +74,24 @@ describe("App", () => {
     expect(await screen.findByText("Lyra Pro")).toBeInTheDocument();
   });
 
+  it("opens executive authorization without an ordinary project session", async () => {
+    sessionStorage.clear();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+
+    const login = await screen.findByRole("dialog", { name: "管理员认证" });
+    fireEvent.click(within(login).getByRole("button", { name: "高管授权" }));
+    expect(await screen.findByLabelText("高管授权管理员令牌")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "管理员认证" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新建项目" })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "返回项目管理" }));
+    expect(await screen.findByRole("dialog", { name: "管理员认证" })).toBeInTheDocument();
+    expect(sessionStorage.getItem("admin_api_token")).toBeNull();
+  });
+
   it("confirms and deletes an empty project after a 204 response", async () => {
     const project = {
       id: "project-1",

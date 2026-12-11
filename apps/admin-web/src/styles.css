@@ -53,6 +53,8 @@ button, input { font: inherit; }
 .workspace { padding: 28px 32px 48px; }
 .global-alert { margin-bottom: 18px; }
 .page-stack { display: grid; gap: 18px; max-width: 1500px; margin: 0 auto; }
+.executive-access-page { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.executive-access-page :where(.ant-typography, .ant-table-cell) { overflow-wrap: anywhere; }
 .retrospective-page { grid-template-columns: minmax(0, 1fr); min-width: 0; overflow-wrap: anywhere; }
 .retrospective-page :where(.ant-card, .ant-card-body, .ant-space, .ant-space-item) { min-width: 0; max-width: 100%; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -66,6 +68,10 @@ button, input { font: inherit; }
 .issue-summary-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid #e6efed; }
 .issue-summary-item:last-child { border-bottom: 0; }
 .board-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+@media (max-width: 991px) {
+  .executive-access-page { padding-top: 16px; }
+}
 
 @media (max-width: 767px) {
   .top-bar { padding: 0 16px; }

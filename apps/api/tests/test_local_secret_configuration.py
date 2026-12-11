@@ -41,13 +41,11 @@ def test_local_secret_script_generates_and_preserves_required_keys() -> None:
         )
         second = _dotenv(env_path)
 
+        lines = env_path.read_text(encoding="utf-8-sig").splitlines()
         for key in ("ADMIN_API_TOKEN", "PHONE_HMAC_KEY", "PHONE_ENCRYPTION_KEY"):
             assert len(first[key]) >= 43
             assert second[key] == first[key]
-        contents = env_path.read_text(encoding="utf-8-sig")
-        assert contents.count("ADMIN_API_TOKEN=") == 1
-        assert contents.count("PHONE_HMAC_KEY=") == 1
-        assert contents.count("PHONE_ENCRYPTION_KEY=") == 1
+            assert sum(line.startswith(f"{key}=") for line in lines) == 1
 
 
 def test_local_secret_script_can_rotate_only_the_admin_token() -> None:

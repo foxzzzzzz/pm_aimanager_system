@@ -3,6 +3,8 @@ import type {
   ChangeProposal,
   Dashboard,
   EditableProjectData,
+  ExecutiveInvitation,
+  ExecutiveInvitationCreateResult,
   ImportRecord,
   Issue,
   IssueCreateProposal,
@@ -41,8 +43,7 @@ function requestKey(prefix: string) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = sessionStorage.getItem(TOKEN_KEY);
+async function request<T>(path: string, options: RequestInit = {}, token = sessionStorage.getItem(TOKEN_KEY)): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
@@ -66,6 +67,25 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
   return (await response.json()) as T;
 }
+
+export const executiveAccessApi = {
+  listInvitations: (token: string) =>
+    request<ExecutiveInvitation[]>("/executive-access/invitations", {}, token),
+  createInvitation: (token: string, payload: { display_name: string }) =>
+    request<ExecutiveInvitationCreateResult>("/executive-access/invitations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }, token),
+  approveInvitation: (token: string, invitationId: string) =>
+    request<ExecutiveInvitation>(`/executive-access/invitations/${invitationId}/approve`, {
+      method: "POST",
+    }, token),
+  revokeInvitation: (token: string, invitationId: string) =>
+    request<ExecutiveInvitation>(`/executive-access/invitations/${invitationId}/revoke`, {
+      method: "POST",
+    }, token),
+};
 
 export const api = {
   retrospectiveOptions: (projectId: string) => request<RetrospectiveOptions>(`/projects/${projectId}/retrospective-options`),

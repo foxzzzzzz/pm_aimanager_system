@@ -81,6 +81,15 @@ security:
   # AES-GCM envelope-encryption key reserved for Phase 4 SMS delivery.
   phone_encryption_key_env: PHONE_ENCRYPTION_KEY
 
+# Company-wide executive read access.
+executive_access:
+  # Audit actor for executive invitation and access administration.
+  admin_actor_id: system-admin
+  # Environment variable for a separate system-administrator token of at least 32 characters.
+  admin_api_token_env: EXECUTIVE_ADMIN_API_TOKEN
+  # Number of days after issuance during which an executive invitation can be claimed.
+  invitation_days: 7
+
 # Reminder schedule and escalation thresholds.
 notifications:
   # Daily scan time in local app timezone.

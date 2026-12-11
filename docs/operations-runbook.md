@@ -6,6 +6,7 @@
 
 - 使用正式微信小程序`AppID`、`AppSecret`，配置已审核的订阅消息模板ID及字段，并关闭开发登录。
 - 配置长度不少于32字符的`ADMIN_API_TOKEN`、`PHONE_HMAC_KEY`和有效的32字节Base64URL `PHONE_ENCRYPTION_KEY`。
+- 启用高管授权管理时，在API服务端配置独立且长度不少于32字符的`EXECUTIVE_ADMIN_API_TOKEN`，仅向系统管理员发放。后台`ADMIN_API_TOKEN`继续用于现有操作。高管管理凭据缺失、过短或与现有凭据相同时，公司级授权管理接口拒绝访问。高管邀请有效期和审计操作人通过 `executive_access` 配置。
 - CORS仅保留实际HTTPS管理端域名，不允许`localhost`或`127.0.0.1`。
 - 如启用短信，配置腾讯云SecretID/SecretKey、地域、应用ID、签名和已审核模板，并先完成测试号码验证。
 - 所有生产值通过环境变量或密钥管理服务注入，不提交到Git。

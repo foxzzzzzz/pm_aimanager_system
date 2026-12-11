@@ -46,6 +46,9 @@ class AppSettings(BaseModel):
     llm_structured_output_mode: Literal["auto", "strict", "json"] = "auto"
     admin_api_token: str | None = None
     admin_actor_id: str = "pm-001"
+    executive_admin_api_token: str | None = None
+    executive_admin_actor_id: str = Field(default="system-admin", min_length=1, max_length=128)
+    executive_invitation_days: int = Field(default=7, ge=1, le=30)
     phone_hmac_key: str | None = None
     phone_encryption_key: str | None = None
     redis_url: str = "redis://redis:6379/0"
@@ -100,6 +103,7 @@ class AppSettings(BaseModel):
         wechat = config["wechat"]
         llm = config["llm"]
         security = config["security"]
+        executive_access = config.get("executive_access", {})
         notifications = config["notifications"]
         sms = config["sms"]
         operations = config["operations"]
@@ -186,6 +190,11 @@ class AppSettings(BaseModel):
             llm_structured_output_mode=llm["structured_output_mode"],
             admin_api_token=os.environ.get(str(security["admin_api_token_env"])),
             admin_actor_id=str(security["admin_actor_id"]),
+            executive_admin_api_token=os.environ.get(
+                str(executive_access.get("admin_api_token_env", "EXECUTIVE_ADMIN_API_TOKEN"))
+            ),
+            executive_admin_actor_id=str(executive_access.get("admin_actor_id", "system-admin")),
+            executive_invitation_days=int(executive_access.get("invitation_days", 7)),
             phone_hmac_key=os.environ.get(str(security["phone_hmac_key_env"])),
             phone_encryption_key=os.environ.get(str(security["phone_encryption_key_env"])),
             redis_url=os.environ.get("PROJECT_MANAGER_REDIS_URL", str(config["redis"]["url"])),

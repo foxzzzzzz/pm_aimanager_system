@@ -26,8 +26,9 @@ const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const IssuesAuditPage = lazy(() => import("./pages/IssuesAuditPage"));
 const NotificationsPage = lazy(() => import("./pages/NotificationsPage"));
 const ProjectRetrospectivePage = lazy(() => import("./pages/ProjectRetrospectivePage"));
+const ExecutiveAccessPage = lazy(() => import("./pages/ExecutiveAccessPage"));
 
-type PageKey = "overview" | "board" | "review" | "imports" | "history" | "issues" | "notifications" | "retrospective";
+type PageKey = "overview" | "board" | "review" | "imports" | "history" | "issues" | "notifications" | "retrospective" | "executive-access";
 
 interface ProjectForm {
   code: string;
@@ -150,7 +151,9 @@ export function App() {
     issues: <IssuesAuditPage project={selectedProject} />,
     notifications: <NotificationsPage project={selectedProject} />,
     retrospective: <ProjectRetrospectivePage key={selectedProject?.id} project={selectedProject} />,
+    "executive-access": <ExecutiveAccessPage />,
   }[page];
+  const executivePage = page === "executive-access";
 
   return (
     <ConfigProvider
@@ -187,34 +190,41 @@ export function App() {
               { key: "history", label: "版本历史" },
               { key: "issues", label: "问题与审计" },
               { key: "notifications", label: "通知诊断" },
+              { key: "executive-access", label: "高管授权" },
             ]}
           />
           <div className="phase-badge"><Tag color="cyan">Phase 5</Tag><span>真实试点与生产准备</span></div>
         </Layout.Sider>
         <Layout>
           <Layout.Header className="top-bar">
-            <Select
-              aria-label="当前项目"
-              className="project-select"
-              placeholder="选择项目"
-              loading={loading}
-              value={selectedProjectId}
-              onChange={setSelectedProjectId}
-              options={projects.map((project) => ({
-                value: project.id,
-                label: `${project.code} · ${project.name}`,
-              }))}
-            />
-            {selectedProject?.current_version_number === 0 && (
+            {executivePage ? (
+              <Button onClick={() => setPage("overview")}>返回项目管理</Button>
+            ) : (
               <>
-                <Button onClick={openEditProject}>编辑项目</Button>
-                <Button danger onClick={openDeleteProject}>删除项目</Button>
+                <Select
+                  aria-label="当前项目"
+                  className="project-select"
+                  placeholder="选择项目"
+                  loading={loading}
+                  value={selectedProjectId}
+                  onChange={setSelectedProjectId}
+                  options={projects.map((project) => ({
+                    value: project.id,
+                    label: `${project.code} · ${project.name}`,
+                  }))}
+                />
+                {selectedProject?.current_version_number === 0 && (
+                  <>
+                    <Button onClick={openEditProject}>编辑项目</Button>
+                    <Button danger onClick={openDeleteProject}>删除项目</Button>
+                  </>
+                )}
+                <Button type="primary" onClick={openCreateProject}>新建项目</Button>
               </>
             )}
-            <Button type="primary" onClick={openCreateProject}>新建项目</Button>
           </Layout.Header>
           <Layout.Content className="workspace">
-            {error && (
+            {!executivePage && error && (
               <Alert
                 className="global-alert"
                 type="error"
@@ -230,10 +240,12 @@ export function App() {
       </Layout>
       <Modal
         title="管理员认证"
-        open={!authenticated}
+        open={!authenticated && !executivePage}
         closable={false}
         maskClosable={false}
-        cancelButtonProps={{ style: { display: "none" } }}
+        keyboard={false}
+        cancelText="高管授权"
+        onCancel={() => setPage("executive-access")}
         okText="进入系统"
         okButtonProps={{ disabled: !adminToken.trim() }}
         onOk={() => {

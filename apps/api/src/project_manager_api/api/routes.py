@@ -22,6 +22,8 @@ from project_manager_api.api.retrospective_schemas import (
     RetrospectiveUpdate,
 )
 from project_manager_api.api.schemas import (
+    ExecutiveInvitationAccept,
+    ExecutiveInvitationCreate,
     InvitationAccept,
     IssueCreate,
     IssueDelete,
@@ -39,7 +41,12 @@ from project_manager_api.api.schemas import (
     SubscriptionGrantCreate,
     WechatLoginRequest,
 )
-from project_manager_api.db.models import IdempotencyRecord, MobileUser, NotificationDelivery
+from project_manager_api.db.models import (
+    IdempotencyRecord,
+    MobileUser,
+    NotificationDelivery,
+    ProjectStatus,
+)
 from project_manager_api.imports.errors import ImportErrorBase
 from project_manager_api.services.errors import (
     ConfigurationError,
@@ -50,6 +57,7 @@ from project_manager_api.services.errors import (
     ServiceError,
     UnauthorizedError,
 )
+from project_manager_api.services.executive_access import ExecutiveAccessService
 from project_manager_api.services.mobile import (
     MobileService,
     authenticate_mobile_user,
@@ -61,6 +69,7 @@ from project_manager_api.services.notification_adapters import (
 )
 from project_manager_api.services.notifications import NotificationService
 from project_manager_api.services.operations import build_operational_status, current_business_date
+from project_manager_api.services.portfolio import PortfolioService
 from project_manager_api.services.projects import ProjectService
 from project_manager_api.services.retrospectives import RetrospectiveService
 from project_manager_api.services.wechat import generate_invitation_entries
@@ -80,17 +89,35 @@ def get_admin_actor(
     request: Request,
     authorization: str | None = Header(default=None),
 ) -> str:
-    configured_token = request.app.state.settings.admin_api_token
-    if not configured_token:
+    settings = request.app.state.settings
+    if not settings.admin_api_token:
         raise ConfigurationError("administrator authentication is not configured")
+    _require_admin_bearer(authorization, settings.admin_api_token)
+    return str(settings.admin_actor_id)
+
+
+def get_executive_admin_actor(
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> str:
+    settings = request.app.state.settings
+    configured_token = settings.executive_admin_api_token
+    if not configured_token or len(configured_token) < 32 or hmac.compare_digest(
+        configured_token.encode(), (settings.admin_api_token or "").encode()
+    ):
+        raise ForbiddenError("executive access administration is unavailable")
+    _require_admin_bearer(authorization, configured_token)
+    return str(settings.executive_admin_actor_id)
+
+
+def _require_admin_bearer(authorization: str | None, configured_token: str) -> None:
     if not authorization:
         raise UnauthorizedError("administrator bearer token is required")
     scheme, separator, token = authorization.partition(" ")
     if separator != " " or scheme.lower() != "bearer" or not token:
         raise UnauthorizedError("administrator bearer token is required")
-    if not hmac.compare_digest(token, configured_token):
+    if not hmac.compare_digest(token.encode(), configured_token.encode()):
         raise ForbiddenError("invalid administrator bearer token")
-    return str(request.app.state.settings.admin_actor_id)
 
 
 def get_idempotency_key(x_idempotency_key: str = Header(min_length=1, max_length=128)) -> str:
@@ -99,6 +126,7 @@ def get_idempotency_key(x_idempotency_key: str = Header(min_length=1, max_length
 
 SessionDependency = Annotated[Session, Depends(get_session)]
 ActorDependency = Annotated[str, Depends(get_admin_actor)]
+ExecutiveAdminDependency = Annotated[str, Depends(get_executive_admin_actor)]
 IdempotencyDependency = Annotated[str, Depends(get_idempotency_key)]
 UploadDependency = Annotated[UploadFile, File()]
 
@@ -299,6 +327,91 @@ def list_member_bindings(
     actor_id: ActorDependency,
 ) -> list[dict[str, Any]]:
     return MobileService(session, request.app.state.settings).list_bindings(project_id, actor_id)
+
+
+@router.post("/executive-access/invitations", status_code=201)
+def create_executive_invitation(
+    payload: ExecutiveInvitationCreate,
+    request: Request,
+    response: Response,
+    session: SessionDependency,
+    actor_id: ExecutiveAdminDependency,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return _execute_transaction(
+        session,
+        lambda: ExecutiveAccessService(session).create_invitation(
+            payload.display_name, actor_id, request.app.state.settings.executive_invitation_days
+        ),
+    )
+
+
+@router.get("/executive-access/invitations")
+def list_executive_invitations(
+    response: Response, session: SessionDependency, actor_id: ExecutiveAdminDependency
+) -> list[dict[str, Any]]:
+    response.headers["Cache-Control"] = "no-store"
+    return ExecutiveAccessService(session).list_invitations()
+
+
+@router.post("/executive-access/invitations/{invitation_id}/approve")
+def approve_executive_access(
+    invitation_id: uuid.UUID, session: SessionDependency, actor_id: ExecutiveAdminDependency
+) -> dict[str, Any]:
+    return _execute_transaction(
+        session, lambda: ExecutiveAccessService(session).approve(invitation_id, actor_id)
+    )
+
+
+@router.post("/executive-access/invitations/{invitation_id}/revoke")
+def revoke_executive_access(
+    invitation_id: uuid.UUID, session: SessionDependency, actor_id: ExecutiveAdminDependency
+) -> dict[str, Any]:
+    return _execute_transaction(
+        session, lambda: ExecutiveAccessService(session).revoke(invitation_id, actor_id)
+    )
+
+
+@router.post("/mobile/executive-access/accept")
+def accept_executive_invitation(
+    payload: ExecutiveInvitationAccept, session: SessionDependency, user: MobileUserDependency
+) -> dict[str, Any]:
+    return _execute_transaction(
+        session,
+        lambda: ExecutiveAccessService(session).accept_invitation(payload.invitation_token, user),
+    )
+
+
+@router.get("/mobile/executive-access")
+def get_mobile_executive_access(
+    response: Response, session: SessionDependency, user: MobileUserDependency
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return ExecutiveAccessService(session).status(user)
+
+
+@router.get("/mobile/portfolio/projects")
+def list_mobile_portfolio_projects(
+    request: Request,
+    response: Response,
+    session: SessionDependency,
+    user: MobileUserDependency,
+    status: ProjectStatus = ProjectStatus.ACTIVE,
+) -> list[dict[str, Any]]:
+    response.headers["Cache-Control"] = "no-store"
+    return PortfolioService(session, request.app.state.settings, user).list_projects(status)
+
+
+@router.get("/mobile/portfolio/projects/{project_id}")
+def get_mobile_portfolio_project(
+    project_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    session: SessionDependency,
+    user: MobileUserDependency,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return PortfolioService(session, request.app.state.settings, user).project_detail(project_id)
 
 
 @router.get("/mobile/projects")
