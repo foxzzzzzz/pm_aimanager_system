@@ -1,0 +1,4 @@
+.description { display: block; line-height: 1.6; }
+.status { display: block; margin: 20rpx 0; color: #146c5a; font-weight: 600; }
+.request-id { display: block; margin-top: 20rpx; font-size: 26rpx; word-break: break-all; }
+.error-detail { color: #a46116; line-height: 1.6; }

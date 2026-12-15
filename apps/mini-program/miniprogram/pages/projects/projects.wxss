@@ -1,5 +1,4 @@
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin: 4rpx 0 20rpx; }
-.page-head .muted { display: block; }
+.page-head { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16rpx; margin: 4rpx 0 20rpx; }
 .join-project { flex: none; margin: 0; padding: 0 20rpx; border-radius: 10rpx; background: #146c5a; color: #fff; font-weight: 650; line-height: 58rpx; }
 .join-project::after { border: 0; }
 .project-name { display: block; margin: 18rpx 0 10rpx; font-size: 34rpx; font-weight: 650; }

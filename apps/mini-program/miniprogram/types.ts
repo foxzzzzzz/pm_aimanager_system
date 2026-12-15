@@ -1,3 +1,57 @@
+export type ExecutiveAccess =
+  | { status: "none" }
+  | { status: "pending_review" | "active" | "revoked"; id: string };
+
+export type PortfolioStatus = "active" | "closed";
+
+export interface PortfolioProjectSummary {
+  project_manager_name: string | null;
+  risk_milestones?: PortfolioRiskMilestone[];
+  id: string;
+  code: string;
+  name: string;
+  status: PortfolioStatus;
+  current_version_number: number;
+  business_date: string;
+  milestone_total_count: number;
+  milestone_completed_count: number;
+  milestone_upcoming_count: number;
+  milestone_overdue_count: number;
+  unresolved_issue_count: number;
+}
+
+export interface PortfolioRiskMilestone {
+  code: string;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  risk: "upcoming" | "overdue";
+}
+
+export interface PortfolioMilestone {
+  code: string;
+  name: string;
+  state: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  actual_start_date: string | null;
+  actual_end_date: string | null;
+  risk: "todo" | "upcoming" | "overdue" | "completed";
+}
+
+export interface PortfolioIssue {
+  id: string;
+  description: string;
+  status: string;
+  severity: Issue["severity"];
+  due_date: string;
+}
+
+export interface PortfolioProjectDetail extends PortfolioProjectSummary {
+  milestones: PortfolioMilestone[];
+  issues: PortfolioIssue[];
+}
+
 export interface ProjectSummary {
   id: string;
   code: string;

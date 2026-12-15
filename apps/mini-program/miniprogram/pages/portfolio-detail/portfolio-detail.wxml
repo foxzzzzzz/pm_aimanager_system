@@ -1,0 +1,48 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="card loading-state">正在加载项目详情…</view>
+  <view wx:elif="{{error === 'forbidden'}}" class="card error-state">
+    <text class="error-title">暂无项目总览权限</text>
+    <text class="error-detail">高管授权尚未生效或已撤销，请查看授权状态。</text>
+    <button class="retry-action" bindtap="openExecutiveAccess">查看高管授权</button>
+    <button class="retry-action" bindtap="loadProject">重新加载</button>
+  </view>
+  <view wx:elif="{{error === 'unavailable'}}" class="card error-state">
+    <text class="error-title">已发布项目详情不可用</text>
+    <text class="error-detail">项目可能已移除或尚无正式发布版本。</text>
+    <button class="retry-action" bindtap="loadProject">重新加载</button>
+  </view>
+  <view wx:elif="{{error}}" class="card error-state">
+    <text class="error-title">项目详情加载失败</text>
+    <text class="error-detail">请检查网络连接后重试。</text>
+    <button class="retry-action" bindtap="loadProject">重新加载</button>
+  </view>
+  <block wx:elif="{{project}}">
+    <view class="card">
+      <text class="tag">{{project.code}}</text><text class="muted">{{project.status === 'active' ? '进行中' : '已关闭'}}</text>
+      <text class="project-name">{{project.name}}</text>
+      <text class="muted">正式版本 v{{project.current_version_number}} · {{project.business_date}}</text>
+      <view class="summary">已完成 {{project.milestone_completed_count}} / {{project.milestone_total_count}} 个节点</view>
+      <view class="counts"><text>近期 {{project.milestone_upcoming_count}}</text><text class="overdue">逾期 {{project.milestone_overdue_count}}</text><text>未解决问题 {{project.unresolved_issue_count}}</text></view>
+    </view>
+    <view class="section-title">里程碑</view>
+    <view wx:if="{{project.milestones.length === 0}}" class="card empty-state">暂无里程碑</view>
+    <view wx:for="{{project.milestones}}" wx:key="code" class="card">
+      <view class="item-title">{{item.code}} · {{item.name}}</view>
+      <text wx:if="{{item.state === 'not_applicable'}}" class="tag">不适用</text>
+      <block wx:else>
+        <text class="tag risk-{{item.risk}}">{{item.risk === 'completed' ? '已完成' : item.risk === 'overdue' ? '逾期' : item.risk === 'upcoming' ? '近期到期' : '待办'}}</text>
+        <view class="dates"><text class="muted">计划开始</text><text>{{item.start_date || '—'}}</text></view>
+        <view class="dates"><text class="muted">计划结束</text><text>{{item.end_date || '—'}}</text></view>
+        <view class="dates"><text class="muted">实际开始</text><text>{{item.actual_start_date || '—'}}</text></view>
+        <view class="dates"><text class="muted">实际结束</text><text>{{item.actual_end_date || '—'}}</text></view>
+      </block>
+    </view>
+    <view class="section-title">问题摘要</view>
+    <view wx:if="{{project.issues.length === 0}}" class="card empty-state">暂无问题</view>
+    <view wx:for="{{project.issues}}" wx:key="id" class="card">
+      <view class="item-title">{{item.description}}</view>
+      <view class="counts"><text>状态：{{item.status === 'closed' ? '已关闭' : item.status === 'resolved' ? '已解决' : item.status === 'in_progress' ? '处理中' : item.status === 'open' ? '待处理' : item.status}}</text><text>严重程度：{{item.severity === 'critical' ? '严重' : item.severity === 'high' ? '高' : item.severity === 'medium' ? '中' : '低'}}</text></view>
+      <view class="dates"><text class="muted">截止日期</text><text>{{item.due_date || '—'}}</text></view>
+    </view>
+  </block>
+</view>

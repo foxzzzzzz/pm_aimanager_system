@@ -1,0 +1,59 @@
+<view class="page">
+  <view class="filters">
+    <view class="search">
+      <icon class="search-icon" type="search" size="18" color="#66736e" />
+      <input class="search-input" value="{{keyword}}" placeholder="搜索项目名称或编号" bindinput="onKeywordInput" maxlength="-1" />
+      <button wx:if="{{keyword}}" class="clear-search" bindtap="clearKeyword" aria-label="清空搜索">×</button>
+    </view>
+    <view class="filter-row">
+      <picker class="filter-picker" mode="selector" range="{{managerOptions}}" value="{{managerIndex}}" bindchange="selectManager">
+        <view class="filter {{managerIndex ? 'selected' : ''}}"><text>{{managerOptions[managerIndex]}}</text><text class="chevron">⌄</text></view>
+      </picker>
+      <picker class="filter-picker" mode="selector" range="{{statusOptions}}" range-key="label" value="{{statusIndex}}" bindchange="selectStatus">
+        <view class="filter {{status !== 'all' ? 'selected' : ''}}"><text>{{statusOptions[statusIndex].label}}</text><text class="chevron">⌄</text></view>
+      </picker>
+      <button class="reset" bindtap="resetFilters">重置</button>
+    </view>
+  </view>
+  <view wx:if="{{!loading && !error}}" class="result-count">共 {{projects.length}} 个项目</view>
+  <view wx:if="{{loading}}" class="card loading-state">正在加载项目总览…</view>
+  <view wx:elif="{{error === 'forbidden'}}" class="card error-state">
+    <text class="error-title">暂无项目总览权限</text>
+    <text class="error-detail">高管授权尚未生效或已撤销，请查看授权状态。</text>
+    <button class="retry-action" bindtap="openExecutiveAccess">查看高管授权</button>
+    <button class="retry-action" bindtap="loadProjects">重新加载</button>
+  </view>
+  <view wx:elif="{{error}}" class="card error-state">
+    <text class="error-title">项目总览加载失败</text>
+    <text class="error-detail">请检查网络连接后重试。</text>
+    <button class="retry-action" bindtap="loadProjects">重新加载</button>
+  </view>
+  <view wx:elif="{{projects.length === 0}}" class="card empty-state">
+    <text>暂无符合条件的已发布项目</text>
+    <button class="retry-action" bindtap="resetFilters">重置筛选</button>
+  </view>
+  <block wx:else>
+    <view wx:for="{{projects}}" wx:key="id" class="card project" data-id="{{item.id}}" bindtap="openProject">
+      <text class="tag">{{item.code}}</text><text class="muted">{{item.status === 'active' ? '进行中' : '已关闭'}}</text>
+      <text class="project-name">{{item.name}}</text>
+      <text class="project-manager muted">项目经理：{{item.project_manager_name || '未设置'}}</text>
+      <text class="muted">正式版本 v{{item.current_version_number}} · {{item.business_date}}</text>
+      <view class="progress">已完成 {{item.milestone_completed_count}} / {{item.milestone_total_count}} 个节点</view>
+      <view class="counts"><text>近期 {{item.milestone_upcoming_count}}</text><text class="overdue">逾期 {{item.milestone_overdue_count}}</text><text>未解决问题 {{item.unresolved_issue_count}}</text></view>
+        <view wx:if="{{item.overdueMilestones.length}}" class="risk-group risk-overdue">
+          <text class="risk-heading overdue">逾期节点</text>
+          <view wx:for="{{item.overdueMilestones}}" wx:for-item="milestone" wx:key="code" class="risk-milestone">
+            <view class="risk-title"><text class="risk-code">{{milestone.code}}</text><text class="risk-name">{{milestone.name}}</text></view>
+            <view class="risk-dates"><text>计划开始：{{milestone.start_date || '未设置'}}</text><text>计划结束：{{milestone.end_date || '未设置'}}</text></view>
+          </view>
+        </view>
+        <view wx:if="{{item.upcomingMilestones.length}}" class="risk-group risk-upcoming">
+          <text class="risk-heading">近期节点</text>
+          <view wx:for="{{item.upcomingMilestones}}" wx:for-item="milestone" wx:key="code" class="risk-milestone">
+            <view class="risk-title"><text class="risk-code">{{milestone.code}}</text><text class="risk-name">{{milestone.name}}</text></view>
+            <view class="risk-dates"><text>计划开始：{{milestone.start_date || '未设置'}}</text><text>计划结束：{{milestone.end_date || '未设置'}}</text></view>
+          </view>
+        </view>
+    </view>
+  </block>
+</view>

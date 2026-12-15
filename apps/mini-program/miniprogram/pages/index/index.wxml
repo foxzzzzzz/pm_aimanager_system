@@ -2,11 +2,12 @@
   <view class="hero card">
     <text class="eyebrow">AI PROJECT CENTER</text>
     <text class="title">项目进度，随时对齐</text>
-    <text class="muted">微信身份只用于项目授权和通知，未绑定成员无法查看项目。</text>
+    <text class="muted">微信身份用于项目授权和通知。</text>
     <button wx:if="{{!loggedIn}}" class="primary" loading="{{busy}}" bindtap="login">微信登录</button>
     <text wx:else class="success">✓ 已完成微信登录</text>
     <text wx:if="{{loggedIn && checkingProjects}}" class="project-checking">正在检查项目权限…</text>
     <button wx:if="{{loggedIn && hasProjects}}" class="primary project-entry" bindtap="openProjects">进入我的项目（{{projectCount}}）</button>
+    <button wx:if="{{loggedIn}}" class="retry-action executive-entry" bindtap="openExecutiveAccess">高管授权</button>
   </view>
   <view wx:if="{{loggedIn && projectAccessError}}" class="card access-error">
     <text class="section-title">项目权限加载失败</text>
@@ -15,12 +16,9 @@
   </view>
   <view wx:if="{{loggedIn && projectAccessChecked && !projectAccessError && (!hasProjects || invitationToken || joinMode)}}" class="card">
     <text class="section-title">{{joinMode ? '加入其他项目' : '绑定项目成员'}}</text>
-    <input class="field" value="{{invitationToken}}" placeholder="邀请令牌" bindinput="onTokenInput" />
-    <button wx:if="{{allowInvitationOnlyBinding}}" class="primary" bindtap="bindWithInvitationOnly">使用邀请码直接绑定</button>
-    <button class="primary" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber">授权手机号并绑定</button>
-    <view class="divider">开发环境备用</view>
-    <input class="field" type="number" value="{{phone}}" placeholder="测试手机号" bindinput="onPhoneInput" />
-    <button bindtap="bindWithPhone">使用测试手机号绑定</button>
-    <text wx:if="{{bindingStatus === 'pending_review'}}" class="warning">手机号与邀请信息不一致，已提交项目经理审核。</text>
+    <input class="field" disabled="{{busy}}" value="{{invitationToken}}" placeholder="邀请令牌" bindinput="onTokenInput" />
+    <button class="primary" loading="{{busy}}" disabled="{{busy || bindingStatus === 'pending_review'}}" bindtap="acceptInvitation">提交绑定申请</button>
+    <text wx:if="{{bindingStatus === 'pending_review'}}" class="warning">绑定申请已提交，等待项目经理审核。审核通过后可进入项目。</text>
+    <button wx:if="{{bindingStatus === 'pending_review'}}" loading="{{checkingProjects}}" disabled="{{busy || checkingProjects}}" bindtap="refreshProjectAccess">刷新项目权限</button>
   </view>
 </view>

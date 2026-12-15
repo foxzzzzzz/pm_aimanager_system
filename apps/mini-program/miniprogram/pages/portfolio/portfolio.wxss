@@ -1,0 +1,30 @@
+.filters { position: sticky; top: 0; z-index: 10; padding: 20rpx; margin: 0 0 20rpx; background: #fff; border: 1rpx solid #d7e6e1; border-radius: 18rpx; }
+.search { display: flex; align-items: center; gap: 12rpx; padding: 12rpx 16rpx; border-radius: 12rpx; background: #f0f3f3; }
+.search-icon { color: #66736e; font-size: 36rpx; }
+.search-input { flex: 1; min-width: 0; font-size: 27rpx; }
+.filters .clear-search { width: auto; min-width: 0; margin: 0; padding: 0 12rpx; line-height: 48rpx; background: transparent; color: #66736e; font-size: 32rpx; }
+.filter-row { display: flex; align-items: center; gap: 12rpx; margin-top: 16rpx; }
+.filter-picker { flex: 1; min-width: 0; }
+.filter { display: flex; align-items: center; justify-content: space-between; gap: 8rpx; padding: 14rpx 16rpx; border: 1rpx solid #c9d5d0; border-radius: 12rpx; color: #17322d; font-size: 26rpx; }
+.filter > text:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.filter.selected { border-color: #9bcdbf; background: #e0f2ec; color: #146c5a; }
+.chevron { flex-shrink: 0; }
+.filters .reset { width: auto; min-width: 0; flex-shrink: 0; margin: 0; padding: 0 8rpx; color: #146c5a; background: transparent; font-size: 26rpx; }
+.reset::after, .clear-search::after { border: 0; }
+.result-count { margin: 0 0 20rpx; font-size: 26rpx; color: #66736e; }
+.project-manager { display: block; margin-bottom: 10rpx; }
+.project-name { display: block; margin: 16rpx 0 12rpx; font-size: 32rpx; font-weight: 650; overflow-wrap: anywhere; }
+.progress { margin-top: 20rpx; font-size: 28rpx; }
+.counts { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; margin-top: 16rpx; font-size: 26rpx; }
+.overdue { color: #b33b32; }
+.risk-group { margin-top: 24rpx; padding: 20rpx; border-radius: 14rpx; }
+.risk-overdue { background: #fff2f0; }
+.risk-upcoming { background: #fff8e8; }
+.risk-heading { display: block; font-size: 28rpx; font-weight: 600; color: #916519; }
+.risk-heading.overdue { color: #b33b32; }
+.risk-milestone { margin-top: 18rpx; }
+.risk-milestone + .risk-milestone { padding-top: 18rpx; border-top: 1rpx solid #e8ded8; }
+.risk-title { display: flex; align-items: baseline; gap: 12rpx; font-size: 27rpx; }
+.risk-code { flex-shrink: 0; color: #66736e; }
+.risk-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.risk-dates { display: flex; flex-direction: column; gap: 6rpx; margin-top: 10rpx; font-size: 24rpx; color: #66736e; }

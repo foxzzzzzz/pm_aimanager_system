@@ -1,8 +1,8 @@
 {
-  "desc": "Phase 0 sitemap",
+  "desc": "内部项目页面不参与微信搜索",
   "rules": [
     {
-      "action": "allow",
+      "action": "disallow",
       "page": "*"
     }
   ]

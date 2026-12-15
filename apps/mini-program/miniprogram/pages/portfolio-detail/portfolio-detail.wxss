@@ -1,0 +1,9 @@
+.project-name { display: block; margin: 16rpx 0 12rpx; font-size: 32rpx; font-weight: 650; overflow-wrap: anywhere; }
+.summary { margin-top: 20rpx; font-size: 28rpx; }
+.counts { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; margin-top: 16rpx; font-size: 26rpx; }
+.overdue { color: #b33b32; }
+.section-title { margin: 28rpx 0 16rpx; font-size: 30rpx; font-weight: 650; }
+.item-title { margin-bottom: 16rpx; font-size: 28rpx; font-weight: 600; overflow-wrap: anywhere; }
+.dates { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8rpx 24rpx; margin-top: 14rpx; font-size: 26rpx; }
+.risk-overdue { background: #fce9e6; color: #b33b32; }
+.risk-upcoming { background: #fff0d2; color: #8b5a14; }

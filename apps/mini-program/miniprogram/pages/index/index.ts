@@ -9,15 +9,13 @@ import {
 } from "../../services/login-page.js";
 
 interface InputEvent { detail: { value: string } }
-interface PhoneEvent { detail: { code?: string } }
 
 Page({
   data: {
     loggedIn: false,
     invitationToken: "",
-    allowInvitationOnlyBinding: runtimeConfig.allowInvitationOnlyBinding,
-    phone: "",
     bindingStatus: "",
+    pendingProjectId: "",
     busy: false,
     checkingProjects: false,
     projectAccessChecked: false,
@@ -36,6 +34,7 @@ Page({
     if (loggedIn) void this.refreshProjectAccess();
   },
   async login() {
+    if (this.data.busy) return;
     this.setData({ busy: true });
     try {
       const code = runtimeConfig.useDevelopmentLogin
@@ -52,33 +51,22 @@ Page({
     }
   },
   onTokenInput(event: InputEvent) {
-    this.setData({ invitationToken: event.detail.value });
+    if (this.data.busy) return;
+    this.setData({ invitationToken: event.detail.value, bindingStatus: "", pendingProjectId: "" });
   },
-  onPhoneInput(event: InputEvent) {
-    this.setData({ phone: event.detail.value });
-  },
-  async bindWithPhone() {
-    await this.acceptInvitation(this.data.phone, undefined);
-  },
-  async bindWithInvitationOnly() {
-    await this.acceptInvitation(undefined, undefined);
-  },
-  async onGetPhoneNumber(event: PhoneEvent) {
-    if (!event.detail.code) {
-      wx.showToast({ title: "未取得手机号授权", icon: "none" });
-      return;
-    }
-    await this.acceptInvitation(undefined, event.detail.code);
-  },
-  async acceptInvitation(phone?: string, phoneCode?: string) {
+  async acceptInvitation() {
+    if (this.data.busy || !this.data.loggedIn || this.data.bindingStatus === "pending_review") return;
     if (!this.data.invitationToken) {
       wx.showToast({ title: "请输入邀请令牌", icon: "none" });
       return;
     }
+    this.setData({ busy: true, bindingStatus: "", pendingProjectId: "" });
     try {
-      const result = await api.acceptInvitation(this.data.invitationToken, phone, phoneCode);
-      this.setData({ bindingStatus: result.status });
-      if (result.status === "bound") wx.switchTab({ url: "/pages/projects/projects" });
+      const result = await api.acceptInvitation(this.data.invitationToken);
+      this.setData({
+        bindingStatus: result.status,
+        pendingProjectId: result.status === "pending_review" ? result.project_id : "",
+      });
     } catch (error) {
       if (this.resetInvalidMobileSession(error)) return;
       const message = invitationErrorMessage(error);
@@ -91,16 +79,29 @@ Page({
         return;
       }
       this.showError(error);
+    } finally {
+      this.setData({ busy: false });
     }
   },
   async refreshProjectAccess() {
+    if (this.data.checkingProjects || !this.data.loggedIn) return;
+    const pendingProjectId = this.data.pendingProjectId;
+    const invitationToken = this.data.invitationToken;
     this.setData({
       checkingProjects: true,
       projectAccessChecked: false,
       projectAccessError: false,
     });
     try {
-      this.setData(projectAccessState(await api.projects()));
+      const projects = await api.projects();
+      if (!this.data.loggedIn) return;
+      this.setData(projectAccessState(projects));
+      if (pendingProjectId && this.data.pendingProjectId === pendingProjectId
+        && this.data.invitationToken === invitationToken
+        && this.data.bindingStatus === "pending_review"
+        && projects.some((project) => project.id === pendingProjectId)) {
+        this.setData({ bindingStatus: "", pendingProjectId: "", invitationToken: "", joinMode: false });
+      }
     } catch (error) {
       if (this.resetInvalidMobileSession(error)) return;
       this.setData(projectAccessErrorState());
@@ -111,12 +112,17 @@ Page({
   openProjects() {
     wx.switchTab({ url: "/pages/projects/projects" });
   },
+  openExecutiveAccess() {
+    wx.navigateTo({ url: "/pages/executive-access/executive-access" });
+  },
   resetInvalidMobileSession(error: unknown): boolean {
     const message = mobileSessionErrorMessage(error);
     if (!message) return false;
     wx.removeStorageSync("access_token");
     this.setData({
       loggedIn: false,
+      bindingStatus: "",
+      pendingProjectId: "",
       hasProjects: false,
       projectCount: 0,
       projectAccessChecked: false,

@@ -3,8 +3,6 @@ export const runtimeConfig = {
   apiBaseUrl: "https://api.ereader.fun/api/v1",
   useDevelopmentLogin: false,
   developmentLoginCode: "",
-  // Temporary fallback while the WeChat phone-number capability is unavailable.
-  allowInvitationOnlyBinding: true,
   // Replace with the approved WeChat subscription-message template before release.
   subscriptionTemplateId: "SUkrUyXH_lnu4grmZ6OyyuahFu8oMfTqXSWKVmBQZQ0",
   // 节点结束日期距今天不超过该天数时，归入“近期”筛选。

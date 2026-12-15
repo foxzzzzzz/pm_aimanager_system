@@ -1,0 +1,25 @@
+<view class="page">
+  <view class="card">
+    <text wx:if="{{checking}}" class="muted description">正在核对授权状态…</text>
+    <block wx:elif="{{checked}}">
+      <block wx:if="{{accessStatus === 'pending_review'}}">
+        <text class="status">待系统管理员确认</text>
+        <text class="muted description">请将申请编号提供给系统管理员，核对本人后开通项目总览。</text>
+        <text class="request-id" selectable>申请编号：{{requestId}}</text>
+        <button class="primary" bindtap="copyRequestId">复制申请编号</button>
+      </block>
+      <block wx:elif="{{accessStatus === 'active'}}">
+        <text class="status">高管授权已开通</text>
+        <button class="primary" bindtap="openPortfolio">进入项目总览</button>
+      </block>
+      <block wx:else>
+        <text wx:if="{{accessStatus === 'revoked'}}" class="muted description">高管授权已撤销。如需重新开通，请向系统管理员获取新的邀请码。</text>
+        <text wx:else class="muted description">输入系统管理员提供的一次性高管邀请码，提交后等待本人身份核对。</text>
+        <input class="field" value="{{invitationToken}}" disabled="{{busy}}" placeholder="高管邀请码" bindinput="onTokenInput" />
+        <button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="apply">提交授权申请</button>
+      </block>
+    </block>
+    <text wx:if="{{errorMessage}}" class="error-detail" role="alert">{{errorMessage}}</text>
+    <button wx:if="{{!checking && !busy}}" class="retry-action" bindtap="refreshAccess">{{checked ? '刷新授权状态' : '重新检查'}}</button>
+  </view>
+</view>

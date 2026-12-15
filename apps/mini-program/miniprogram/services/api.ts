@@ -1,6 +1,10 @@
 import { runtimeConfig } from "../config";
 import type {
   ChangeProposal,
+  ExecutiveAccess,
+  PortfolioProjectDetail,
+  PortfolioProjectSummary,
+  PortfolioStatus,
   Issue,
   IssueCreateProposal,
   IssueDeleteProposal,
@@ -31,12 +35,17 @@ export const api = {
       code,
       display_name: "微信用户",
     }),
-  acceptInvitation: (invitationToken: string, phone?: string, phoneCode?: string) =>
-    request<{ status: string }>("/mobile/invitations/accept", "POST", {
+  acceptInvitation: (invitationToken: string) =>
+    request<{ status: string; project_id: string }>("/mobile/invitations/accept", "POST", {
       invitation_token: invitationToken,
-      phone,
-      phone_code: phoneCode,
     }),
+  executiveAccess: () => request<ExecutiveAccess>("/mobile/executive-access"),
+  acceptExecutiveInvitation: (invitationToken: string) =>
+    request<ExecutiveAccess>("/mobile/executive-access/accept", "POST", { invitation_token: invitationToken }),
+  portfolioProjects: (status: PortfolioStatus | "all") =>
+    request<PortfolioProjectSummary[]>(`/mobile/portfolio/projects?status=${status}`),
+  portfolioProject: (projectId: string) =>
+    request<PortfolioProjectDetail>(`/mobile/portfolio/projects/${encodeURIComponent(projectId)}`),
   projects: () => request<ProjectSummary[]>("/mobile/projects"),
   myTasks: () => request<MyTaskProject[]>("/mobile/my-tasks"),
   dashboard: (projectId: string) =>

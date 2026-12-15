@@ -9,7 +9,10 @@
     "pages/milestone-update/milestone-update",
     "pages/issues/issues",
     "pages/messages/messages",
-    "pages/my-tasks/my-tasks"
+    "pages/my-tasks/my-tasks",
+    "pages/executive-access/executive-access",
+    "pages/portfolio/portfolio",
+    "pages/portfolio-detail/portfolio-detail"
   ],
   "window": {
     "navigationBarTitleText": "项目管理",

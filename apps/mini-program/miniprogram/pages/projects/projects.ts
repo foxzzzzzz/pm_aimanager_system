@@ -49,14 +49,27 @@ const presentProjects = (projects: ProjectSummary[]): ProjectSummaryView[] => pr
   }),
 );
 
+let executiveAccessCheck = 0;
+
 Page({
-  data: { projects: [] as ProjectSummaryView[], loading: true, loadError: false },
+  data: {
+    projects: [] as ProjectSummaryView[], loading: true, loadError: false, executiveAccessActive: false,
+  },
   async onShow() {
-    if (!wx.getStorageSync("access_token")) {
+    const token = wx.getStorageSync<string>("access_token");
+    if (!token) {
       wx.redirectTo({ url: "/pages/index/index" });
       return;
     }
-    await this.loadProjects();
+    await Promise.all([this.loadProjects(), this.refreshExecutiveAccess(token)]);
+  },
+  async refreshExecutiveAccess(token: string) {
+    const check = ++executiveAccessCheck;
+    this.setData({ executiveAccessActive: false });
+    const access = await api.executiveAccess().catch(() => null);
+    if (check === executiveAccessCheck && wx.getStorageSync<string>("access_token") === token) {
+      this.setData({ executiveAccessActive: access?.status === "active" });
+    }
   },
   async loadProjects() {
     this.setData({ loading: true, loadError: false });
@@ -78,5 +91,12 @@ Page({
   },
   openJoinProject() {
     wx.navigateTo({ url: "/pages/index/index?mode=join" });
+  },
+  openExecutiveEntry() {
+    wx.navigateTo({
+      url: this.data.executiveAccessActive
+        ? "/pages/portfolio/portfolio"
+        : "/pages/executive-access/executive-access",
+    });
   },
 });
