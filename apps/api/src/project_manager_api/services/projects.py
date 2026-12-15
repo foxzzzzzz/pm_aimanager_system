@@ -30,6 +30,7 @@ from project_manager_api.db.models import (
     IssueCreateProposal,
     IssueDeleteProposal,
     IssueStatus,
+    IssueStatusProposal,
     MemberBinding,
     MilestoneRuntimeState,
     MobileUser,
@@ -1195,9 +1196,78 @@ class ProjectService:
         )
         return result
 
-    def delete_issue_as_member(
-        self, issue: Issue, payload: IssueDelete
+    def resolve_issue_status_proposal(
+        self, proposal_id: uuid.UUID, reason: str | None = None
     ) -> dict[str, Any]:
+        proposal = self.session.scalar(
+            select(IssueStatusProposal)
+            .where(IssueStatusProposal.id == proposal_id)
+            .with_for_update()
+        )
+        if proposal is None:
+            raise NotFoundError("issue status proposal not found")
+        self._require_project(proposal.project_id, manager=True)
+        if proposal.status != ProposalStatus.PENDING:
+            raise ConflictError("issue status proposal is already resolved")
+        claimed = self.session.scalar(
+            update(IssueStatusProposal)
+            .where(
+                IssueStatusProposal.id == proposal_id,
+                IssueStatusProposal.status == ProposalStatus.PENDING,
+            )
+            .values(
+                status=ProposalStatus.APPROVED if reason is None else ProposalStatus.REJECTED,
+                resolved_by_actor_id=self.actor_id,
+                resolution_reason=reason,
+                resolved_at=datetime.now(UTC),
+            )
+            .returning(IssueStatusProposal)
+            .execution_options(populate_existing=True)
+        )
+        if claimed is None:
+            raise ConflictError("issue status proposal is already resolved")
+        if reason is None:
+            issue = self.session.scalar(
+                select(Issue)
+                .where(Issue.id == proposal.issue_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if (
+                issue is None
+                or issue.revision != proposal.expected_revision
+                or issue.status != proposal.original_status
+                or issue.owner_name != proposal.owner_name
+            ):
+                raise ConflictError("issue status proposal is stale")
+            self.update_issue_as_member(
+                issue,
+                IssueUpdate(
+                    expected_revision=proposal.expected_revision, status=proposal.proposed_status
+                ),
+            )
+        result = _issue_status_proposal_dict(proposal)
+        action = "approved" if reason is None else "rejected"
+        self._audit(
+            proposal.project_id,
+            f"issue_status_proposal.{action}",
+            "issue_status_proposal",
+            str(proposal.id),
+            before={"status": ProposalStatus.PENDING},
+            after=result,
+            reason=reason,
+        )
+        self._notify_mobile_actor(
+            proposal.submitted_by_actor_id,
+            proposal.project_id,
+            f"issue_status_{action}",
+            "重点问题状态申请已批准" if reason is None else "重点问题状态申请已驳回",
+            f"问题“{proposal.issue.description}”申请状态：{proposal.proposed_status}。"
+            + (f"驳回原因：{reason}" if reason else ""),
+        )
+        return result
+
+    def delete_issue_as_member(self, issue: Issue, payload: IssueDelete) -> dict[str, Any]:
         before = self._issue_dict(issue)
         updated_issue = self.session.scalar(
             update(Issue)
@@ -1578,6 +1648,29 @@ def _issue_create_proposal_dict(proposal: IssueCreateProposal) -> dict[str, Any]
         "issue_id": str(proposal.issue_id) if proposal.issue_id else None,
         "created_at": proposal.created_at.isoformat(),
         "resolved_at": proposal.resolved_at.isoformat() if proposal.resolved_at else None,
+    }
+
+
+def _issue_status_proposal_dict(proposal: IssueStatusProposal) -> dict[str, Any]:
+    return {
+        "id": str(proposal.id),
+        "project_id": str(proposal.project_id),
+        "issue_id": str(proposal.issue_id),
+        "issue_description": proposal.issue.description,
+        "original_status": proposal.original_status,
+        "proposed_status": proposal.proposed_status,
+        "expected_revision": proposal.expected_revision,
+        "status": proposal.status,
+        "submitted_by_actor_id": proposal.submitted_by_actor_id,
+        "resolved_by_actor_id": proposal.resolved_by_actor_id,
+        "resolution_reason": proposal.resolution_reason,
+        "created_at": proposal.created_at.isoformat(),
+        "resolved_at": proposal.resolved_at.isoformat() if proposal.resolved_at else None,
+        "is_stale": proposal.status == ProposalStatus.PENDING and (
+            proposal.issue.revision != proposal.expected_revision
+            or proposal.issue.owner_name != proposal.owner_name
+            or proposal.issue.status != proposal.original_status
+        ),
     }
 
 

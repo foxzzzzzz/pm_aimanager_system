@@ -50,7 +50,18 @@
       <button class="dashboard-action dashboard-action-secondary" size="mini" loading="{{resolvingIssueProposalId === item.id}}" disabled="{{resolvingIssueProposalId !== ''}}" data-id="{{item.id}}" data-action="reject" catchtap="resolveIssueDeleteProposal">驳回</button>
     </view>
   </view>
-  <view wx:if="{{dashboard.is_project_manager && issueCreateProposals.length === 0 && issueDeleteProposals.length === 0}}" class="approval-empty">暂无待审批的问题申请</view>
+  <view wx:if="{{statusProposalsError}}" class="card"><text>状态审批申请加载失败</text><button size="mini" bindtap="loadDashboard">重新加载</button></view>
+  <view wx:for="{{issueStatusProposals}}" wx:key="id" class="card milestone approval-card">
+    <text class="tag approval-tag">待审批问题状态变更</text>
+    <text class="name">{{item.issue_description}}</text>
+    <text class="muted">{{item.original_status}} → {{item.proposed_status}}</text>
+    <text wx:if="{{item.is_stale}}" class="muted">问题已更新，此申请已过期，请驳回后重新提交。</text>
+    <view class="proposal-actions">
+      <button class="dashboard-action dashboard-action-primary" size="mini" disabled="{{resolvingIssueProposalId !== '' || item.is_stale}}" data-id="{{item.id}}" data-action="approve" bindtap="resolveIssueStatusProposal">批准状态变更</button>
+      <button class="dashboard-action dashboard-action-secondary" size="mini" disabled="{{resolvingIssueProposalId !== ''}}" data-id="{{item.id}}" data-action="reject" bindtap="resolveIssueStatusProposal">驳回</button>
+    </view>
+  </view>
+  <view wx:if="{{dashboard.is_project_manager && !statusProposalsError && issueCreateProposals.length === 0 && issueDeleteProposals.length === 0 && issueStatusProposals.length === 0}}" class="approval-empty">暂无待审批的问题申请</view>
   <view class="milestone-filters">
     <button
       wx:for="{{primaryMilestoneFilters}}"

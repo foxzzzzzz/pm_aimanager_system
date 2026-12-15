@@ -9,12 +9,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
 
 from project_manager_api.api.schemas import (
     InvitationAccept,
     IssueCreate,
     IssueDelete,
+    IssueStatusProposalCreate,
     IssueUpdate,
     MemberInvitationCreate,
     MilestoneUpdateCreate,
@@ -28,6 +30,7 @@ from project_manager_api.db.models import (
     IssueCreateProposal,
     IssueDeleteProposal,
     IssueStatus,
+    IssueStatusProposal,
     MemberBinding,
     MobileSession,
     MobileUser,
@@ -53,7 +56,12 @@ from project_manager_api.services.milestone_runtime import (
     target_runtime_revision,
 )
 from project_manager_api.services.operations import current_business_date
-from project_manager_api.services.projects import ProjectService, _issue_risk, milestone_risk
+from project_manager_api.services.projects import (
+    ProjectService,
+    _issue_risk,
+    _issue_status_proposal_dict,
+    milestone_risk,
+)
 from project_manager_api.services.wechat import (
     build_invitation_path,
     exchange_wechat_code,
@@ -586,6 +594,84 @@ class MobileService:
             for proposal in proposals
         ]
 
+    def create_issue_status_proposal(
+        self, project_id: uuid.UUID, payload: IssueStatusProposalCreate
+    ) -> dict[str, Any]:
+        _, binding, _ = self._bound_project(project_id)
+        issue = self.session.scalar(
+            select(Issue).where(Issue.id == payload.issue_id).with_for_update()
+        )
+        if issue is None or issue.project_id != project_id:
+            raise NotFoundError("issue not found")
+        if binding.member_name != issue.owner_name:
+            raise ForbiddenError("only the issue owner can propose status changes")
+        if issue.revision != payload.expected_revision:
+            raise ConflictError("issue revision is stale")
+        if issue.status == IssueStatus.CLOSED or issue.status == payload.status:
+            raise ConflictError("issue status change is not applicable")
+        pending = self.session.scalar(
+            select(IssueStatusProposal).where(
+                IssueStatusProposal.issue_id == issue.id,
+                IssueStatusProposal.status == ProposalStatus.PENDING,
+            )
+        )
+        if pending is not None:
+            raise ConflictError("issue already has a pending status proposal")
+        proposal = IssueStatusProposal(
+            project_id=project_id,
+            issue_id=issue.id,
+            expected_revision=payload.expected_revision,
+            original_status=issue.status,
+            proposed_status=payload.status,
+            owner_name=issue.owner_name,
+            submitted_by_actor_id=_actor_id(self._user()),
+        )
+        self.session.add(proposal)
+        try:
+            self.session.flush()
+        except IntegrityError as exc:
+            constraint_name = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+            if (
+                constraint_name == "uq_issue_status_proposals_pending_issue"
+                or str(exc.orig) == "UNIQUE constraint failed: issue_status_proposals.issue_id"
+            ):
+                raise ConflictError("issue already has a pending status proposal") from exc
+            raise
+        result = _issue_status_proposal_dict(proposal)
+        self._project_service()._audit(
+            project_id,
+            "issue_status_proposal.created",
+            "issue_status_proposal",
+            str(proposal.id),
+            after=result,
+        )
+        return result
+
+    def list_issue_status_proposals(self, project_id: uuid.UUID) -> list[dict[str, Any]]:
+        _, binding, snapshot = self._bound_project(project_id)
+        query = (
+            select(IssueStatusProposal)
+            .options(selectinload(IssueStatusProposal.issue))
+            .where(IssueStatusProposal.project_id == project_id)
+        )
+        if member_role(snapshot, binding.member_name) != ProjectRole.MANAGER:
+            query = query.where(
+                IssueStatusProposal.submitted_by_actor_id == _actor_id(self._user())
+            )
+        return [
+            _issue_status_proposal_dict(item)
+            for item in self.session.scalars(query.order_by(IssueStatusProposal.created_at.desc()))
+        ]
+
+    def resolve_issue_status_proposal(
+        self, proposal_id: uuid.UUID, reason: str | None = None
+    ) -> dict[str, Any]:
+        proposal = self.session.get(IssueStatusProposal, proposal_id)
+        if proposal is None:
+            raise NotFoundError("issue status proposal not found")
+        self._bound_project(proposal.project_id)
+        return self._project_service().resolve_issue_status_proposal(proposal_id, reason)
+
     def update_issue(self, issue_id: uuid.UUID, payload: IssueUpdate) -> dict[str, Any]:
         issue = self.session.get(Issue, issue_id)
         if issue is None:
@@ -593,6 +679,10 @@ class MobileService:
         _, binding, _ = self._bound_project(issue.project_id)
         if binding.member_name != issue.owner_name:
             raise ForbiddenError("only the issue owner can update this issue")
+        if payload.status is not None and payload.status != issue.status:
+            raise ForbiddenError("issue status changes require approval")
+        if payload.status is not None:
+            payload = payload.model_copy(update={"status": None})
         return self._project_service().update_issue_as_member(issue, payload)
 
     def _pending_approval_count(
@@ -624,6 +714,12 @@ class MobileService:
                 select(func.count()).select_from(IssueDeleteProposal).where(
                     IssueDeleteProposal.project_id == project.id,
                     IssueDeleteProposal.status == ProposalStatus.PENDING,
+                )
+            ) or 0
+            issue_count += self.session.scalar(
+                select(func.count()).select_from(IssueStatusProposal).where(
+                    IssueStatusProposal.project_id == project.id,
+                    IssueStatusProposal.status == ProposalStatus.PENDING,
                 )
             ) or 0
             return node_count + issue_count

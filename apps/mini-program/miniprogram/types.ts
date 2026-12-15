@@ -143,3 +143,17 @@ export interface Message {
   is_read: boolean;
   created_at: string;
 }
+
+export interface IssueStatusProposal {
+  id: string;
+  project_id: string;
+  issue_id: string;
+  issue_description: string;
+  original_status: string;
+  proposed_status: string;
+  expected_revision: number;
+  status: "pending" | "approved" | "rejected";
+  resolution_reason: string | null;
+  is_stale: boolean;
+  created_at: string;
+}

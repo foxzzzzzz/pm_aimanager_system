@@ -2,7 +2,7 @@ import { api } from "../../services/api";
 import { validateIssueCreate } from "../../services/form-validation.js";
 import { runtimeConfig } from "../../config";
 import { formatDate, formatDateTime, labelSeverity } from "../../services/presentation.js";
-import type { Issue, ProjectSummary } from "../../types";
+import type { Issue, IssueStatusProposal, ProjectSummary } from "../../types";
 import { syncTabBarBadges } from "../../services/tab-badges";
 
 interface InputEvent { detail: { value: string } }
@@ -18,6 +18,7 @@ interface IssueView extends Issue {
   accountableLabel: string;
   consultedLabel: string;
   informedLabel: string;
+  pendingStatus: string;
 }
 
 interface MemberOption { name: string; checked: boolean }
@@ -27,8 +28,11 @@ const memberOptions = (members: string[], selected: string[]): MemberOption[] =>
 
 const riskLabels = { todo: "待办", upcoming: "近期", overdue: "逾期", completed: "已完成" };
 
-const presentIssues = (issues: Issue[]): IssueView[] => issues.map((issue) => ({
+const presentIssues = (issues: Issue[], proposals: IssueStatusProposal[] = []): IssueView[] => issues.map((issue) => ({
   ...issue,
+  pendingStatus: proposals.find(
+    (item) => item.issue_id === issue.id && item.status === "pending",
+  )?.proposed_status ?? "",
   severityLabel: labelSeverity(issue.severity),
   dueDateLabel: formatDate(issue.due_date),
   riskLabel: riskLabels[issue.risk],
@@ -48,6 +52,8 @@ Page({
     projectName: "",
     currentMemberName: "",
     issues: [] as IssueView[],
+    statusProposals: [] as IssueStatusProposal[],
+    statusHistoryError: false,
     description: "",
     impact: "",
     ownerName: "",
@@ -84,6 +90,7 @@ Page({
       currentMemberName,
       ownerName: projectChanged ? currentMemberName : this.data.ownerName || currentMemberName,
       issues: projectChanged ? [] : this.data.issues,
+      statusProposals: projectChanged ? [] : this.data.statusProposals,
       ...(projectChanged ? {
         formVisible: false,
         editingIssueId: "",
@@ -112,14 +119,19 @@ Page({
   },
   async loadIssues() {
     if (!this.data.projectId) return;
+    const projectId = this.data.projectId;
     this.setData({ loading: true, loadError: false });
     try {
-      const [issues, review] = await Promise.all([
-        api.issues(this.data.projectId),
-        api.projectReview(this.data.projectId),
+      const [issues, review, statusProposals] = await Promise.all([
+        api.issues(projectId),
+        api.projectReview(projectId),
+        api.issueStatusProposals(projectId).catch(() => null),
       ]);
+      if (this.data.projectId !== projectId) return;
       this.setData({
-        issues: presentIssues(issues),
+        issues: presentIssues(issues, statusProposals || []),
+        statusProposals: statusProposals || [],
+        statusHistoryError: statusProposals === null,
         projectMembers: review.members.map((member) => member.name),
         accountableOptions: memberOptions(
           review.members.map((member) => member.name),
@@ -148,7 +160,6 @@ Page({
   },
   onDueDate(event: PickerEvent) { this.setData({ dueDate: event.detail.value }); },
   onSeverity(event: PickerEvent) { this.setData({ severityIndex: Number(event.detail.value) }); },
-  onStatus(event: PickerEvent) { this.setData({ statusIndex: Number(event.detail.value) }); },
   updateRaciMembers(event: MultiSelectEvent) {
     const field = event.currentTarget.dataset.name as "accountableNames" | "consultedNames" | "informedNames";
     const optionsField = field.replace("Names", "Options") as
@@ -183,6 +194,7 @@ Page({
         projectName: project.name,
         currentMemberName,
         issues: [],
+        statusProposals: [],
         formVisible: false,
         editingIssueId: "",
         editingRevision: 0,
@@ -260,6 +272,7 @@ Page({
   },
   async createIssue() {
     if (this.data.creating) return;
+    if (this.data.actionIssueId) return;
     const validationError = validateIssueCreate(this.data);
     if (validationError) {
       wx.showToast({ title: validationError, icon: "none" });
@@ -280,7 +293,6 @@ Page({
           informed_names: this.data.informedNames,
           severity: this.data.severityOptions[this.data.severityIndex],
           due_date: this.data.dueDate,
-          status: this.data.statusOptions[this.data.statusIndex],
         });
       } else {
         await api.createIssue(this.data.projectId, {
@@ -299,7 +311,7 @@ Page({
       }
       const issues = this.data.issues.map((item) => item.id === saved.id ? saved : item);
       this.cancelEdit();
-      this.setData({ issues: presentIssues(issues) });
+      this.setData({ issues: presentIssues(issues, this.data.statusProposals) });
       wx.showToast({ title: "问题已更新", icon: "success" });
     } catch (error) {
       wx.showToast({ title: (error as Error).message, icon: "none" });
@@ -308,20 +320,60 @@ Page({
     }
   },
   async startIssue(event: IssueTapEvent) {
-    if (this.data.actionIssueId) return;
-    this.setData({ actionIssueId: event.currentTarget.dataset.id });
+    await this.submitStatusProposal(event.currentTarget.dataset.id, "处理中");
+  },
+  async requestStatusChange(event: IssueTapEvent) {
+    const id = event.currentTarget.dataset.id || this.data.editingIssueId;
+    const issue = this.data.issues.find((item) => item.id === id);
+    if (!issue || this.data.actionIssueId) return;
+    const options = this.data.statusOptions.filter((status) => status !== issue.status);
+    let tapIndex: number;
     try {
-      const saved = await api.updateIssue(event.currentTarget.dataset.id, {
-        expected_revision: event.currentTarget.dataset.revision,
-        status: "处理中",
+      ({ tapIndex } = await wx.showActionSheet({ itemList: options }));
+    } catch { return; }
+    await this.submitStatusProposal(id, options[tapIndex]);
+  },
+  hasUnsavedIssueChanges(issue: Issue) {
+    return this.data.description !== issue.description
+      || this.data.impact !== issue.impact
+      || this.data.ownerName !== issue.owner_name
+      || this.data.dueDate !== issue.due_date
+      || this.data.severityOptions[this.data.severityIndex] !== issue.severity
+      || JSON.stringify([...this.data.accountableNames].sort()) !== JSON.stringify([...issue.accountable_names].sort())
+      || JSON.stringify([...this.data.consultedNames].sort()) !== JSON.stringify([...issue.consulted_names].sort())
+      || JSON.stringify([...this.data.informedNames].sort()) !== JSON.stringify([...issue.informed_names].sort());
+  },
+  async submitStatusProposal(id: string, status: string) {
+    const issue = this.data.issues.find((item) => item.id === id);
+    if (!issue || this.data.actionIssueId || this.data.creating) return;
+    if (this.data.editingIssueId === id && this.hasUnsavedIssueChanges(issue)) {
+      wx.showToast({ title: "请先保存其他修改，再申请状态变更", icon: "none" });
+      return;
+    }
+    if (this.data.statusProposals.some((item) => item.issue_id === id && item.status === "pending")) {
+      wx.showToast({ title: "该问题已有待审批申请", icon: "none" });
+      return;
+    }
+    const projectId = this.data.projectId;
+    this.setData({ actionIssueId: id });
+    try {
+      const proposal = await api.createIssueStatusProposal(projectId, {
+        issue_id: id,
+        expected_revision: issue.revision,
+        status,
       });
+      if (this.data.projectId !== projectId) return;
+      const statusProposals = [proposal, ...this.data.statusProposals.filter((item) => item.id !== proposal.id)];
       this.setData({
-        issues: presentIssues(
-          this.data.issues.map((item) => item.id === saved.id ? saved : item),
-        ),
+        statusProposals,
+        issues: presentIssues(this.data.issues, statusProposals),
       });
-    } catch (reason) {
-      wx.showToast({ title: (reason as Error).message, icon: "none" });
+      if (this.data.editingIssueId === id && !this.hasUnsavedIssueChanges(issue)) {
+        this.cancelEdit();
+      }
+      wx.showToast({ title: "状态申请已提交", icon: "success" });
+    } catch (error) {
+      wx.showToast({ title: (error as Error).message, icon: "none" });
     } finally {
       this.setData({ actionIssueId: "" });
     }
