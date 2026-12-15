@@ -1,6 +1,7 @@
 import { api } from "../../services/api";
 import type { MyTask, MyTaskProject } from "../../types";
 import { syncTabBarBadges } from "../../services/tab-badges";
+import { checkUpdate, getVersionInfo } from "../../services/app-version";
 
 type TaskFilter = "todo" | "upcoming" | "overdue" | "completed";
 
@@ -65,6 +66,7 @@ const presentProjects = (
 
 Page({
   data: {
+    versionInfo: getVersionInfo(),
     projects: [] as ProjectTaskView[],
     sourceProjects: [] as MyTaskProject[],
     filters: presentFilters([]),
@@ -79,6 +81,9 @@ Page({
     }
     await this.loadTasks();
     void syncTabBarBadges();
+  },
+  checkUpdate() {
+    checkUpdate();
   },
   async loadTasks() {
     this.setData({ loading: true, loadError: false });

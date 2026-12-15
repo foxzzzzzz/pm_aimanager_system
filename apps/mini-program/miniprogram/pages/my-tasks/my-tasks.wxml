@@ -20,4 +20,9 @@
       <view class="task-role"><text>本人角色</text><text wx:for="{{task.roles}}" wx:key="*this" wx:for-item="role" class="role-tag">{{role}}</text></view>
     </view>
   </view>
+  <view class="card version-card">
+    <view class="version-row"><text>当前版本</text><text>{{versionInfo.versionLabel}}</text></view>
+    <view class="version-row"><text>运行环境</text><text>{{versionInfo.environmentLabel}}</text></view>
+    <view class="version-row version-action" bindtap="checkUpdate" aria-role="button"><text>检查更新</text><text>›</text></view>
+  </view>
 </view>

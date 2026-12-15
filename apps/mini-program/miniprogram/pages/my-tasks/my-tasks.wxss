@@ -1,4 +1,8 @@
 .task-filters { display: flex; width: 100%; gap: 10rpx; margin-bottom: 20rpx; }
+.version-card { margin-top: 20rpx; }
+.version-row { display: flex; justify-content: space-between; align-items: center; padding: 18rpx 0; color: #53635f; border-bottom: 1rpx solid #e3ece9; }
+.version-row:last-child { border-bottom: 0; }
+.version-action { color: #087a64; }
 .task-filter { flex: 1 1 0; width: 0; min-width: 0; box-sizing: border-box; margin: 0; padding: 0 4rpx; border: 1rpx solid #c9ddd8; border-radius: 999rpx; color: #53635f; background: #fff; font-size: 23rpx; line-height: 58rpx; white-space: nowrap; overflow: hidden; }
 .task-filter::after { border: 0; }
 .task-filter.active { color: #fff; background: #146c5a; }
