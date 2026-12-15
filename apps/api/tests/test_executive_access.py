@@ -24,6 +24,7 @@ from project_manager_api.db.models import (
     MilestoneRuntimeState,
     Project,
     ProjectMembership,
+    ProjectVersion,
 )
 from project_manager_api.settings import AppSettings
 
@@ -43,6 +44,7 @@ SUMMARY_FIELDS = {
     "milestone_upcoming_count",
     "milestone_overdue_count",
     "unresolved_issue_count",
+    "project_manager_name",
 }
 
 
@@ -245,6 +247,70 @@ def test_exec04_05_portfolio_publication_filter_and_safe_projection(executive_cl
     assert (
         client.get(PORTFOLIO, headers=headers, params={"status": "unsupported"}).status_code == 422
     )
+
+
+def test_exec10_all_status_and_current_formal_manager(executive_client):
+    client = executive_client
+    headers, _ = _login(client, "dev:filter-leader")
+    access = activate(client, headers)
+    project_id = _published_project(client)
+    with client.app.state.session_factory() as session:
+        current = session.scalar(
+            select(ProjectVersion).where(ProjectVersion.project_id == uuid.UUID(project_id))
+        )
+        current.snapshot = {
+            **current.snapshot,
+            "members": [{"name": "新经理", "role": "研发 / 项目经理", "phone": "private"}],
+        }
+        session.add(
+            ProjectVersion(
+                project_id=current.project_id,
+                version_number=2,
+                template_id=current.template_id,
+                template_version=current.template_version,
+                document_version=current.document_version,
+                content_sha256="next",
+                snapshot={
+                    **current.snapshot,
+                    "members": [{"name": "未发布经理", "is_project_manager": True}],
+                },
+            )
+        )
+        closed = Project(code="CLOSED", name="Closed", status="closed", current_version_number=1)
+        session.add(closed)
+        session.flush()
+        session.add(
+            ProjectVersion(
+                project_id=closed.id,
+                version_number=1,
+                template_id=current.template_id,
+                template_version=current.template_version,
+                document_version=current.document_version,
+                content_sha256="closed",
+                snapshot={**current.snapshot, "members": []},
+            )
+        )
+        session.add(Project(code="DRAFT", name="Draft"))
+        session.commit()
+    response = client.get(PORTFOLIO, headers=headers, params={"status": "all"})
+    assert response.status_code == 200
+    projects = response.json()
+    assert {item["code"] for item in projects} == {"ZPD1322", "CLOSED"}
+    by_code = {item["code"]: item for item in projects}
+    assert by_code["ZPD1322"]["project_manager_name"] == "新经理"
+    assert by_code["CLOSED"]["project_manager_name"] is None
+    assert_no_private_fields(projects)
+    assert len(client.get(PORTFOLIO, headers=headers).json()) == 1
+    assert len(client.get(PORTFOLIO, headers=headers, params={"status": "closed"}).json()) == 1
+    detail = client.get(f"{PORTFOLIO}/{project_id}", headers=headers).json()
+    assert detail["project_manager_name"] == "新经理"
+    with client.app.state.session_factory() as session:
+        session.get(Project, uuid.UUID(project_id)).current_version_number = 2
+        session.commit()
+    assert client.get(PORTFOLIO, headers=headers).json()[0]["project_manager_name"] == "未发布经理"
+    assert client.get(PORTFOLIO, headers=headers, params={"status": "invalid"}).status_code == 422
+    assert client.post(f"{MANAGEMENT}/{access['id']}/revoke", headers=ADMIN).status_code == 200
+    assert client.get(PORTFOLIO, headers=headers, params={"status": "all"}).status_code == 403
 
 
 def test_exec06_07_revocation_preserves_ordinary_binding(executive_client):
@@ -484,3 +550,90 @@ def test_exec04_new_publication_and_republication_visible_without_new_grant(exec
     assert detail.status_code == 200
     assert detail.json()["current_version_number"] == 2
     assert_no_private_fields(detail.json())
+
+
+def test_exec15_batch_matches_detail_and_uses_one_runtime_query(executive_client):
+    from sqlalchemy import event
+
+    client = executive_client
+    headers, _ = _login(client, "dev:batch-risk")
+    activate(client, headers)
+    project_id = _published_project(client)
+    from project_manager_api.services.operations import current_business_date
+
+    with client.app.state.session_factory() as session:
+        original = session.scalar(
+            select(ProjectVersion).where(ProjectVersion.project_id == uuid.UUID(project_id))
+        )
+        second = Project(code="BATCH2", name="Batch 2", status="active", current_version_number=1)
+        second.versions.append(
+            ProjectVersion(
+                version_number=1,
+                template_id=original.template_id,
+                template_version=original.template_version,
+                document_version=original.document_version,
+                content_sha256="batch",
+                snapshot=original.snapshot,
+            )
+        )
+        session.add(second)
+        session.flush()
+        second_id = str(second.id)
+        snapshot = original.snapshot
+        milestone = snapshot["milestones"][0]
+        today = current_business_date(client.app.state.settings)
+        session.add(
+            MilestoneRuntimeState(
+                project_id=uuid.UUID(project_id),
+                milestone_code=milestone["code"],
+                schedule_plan_name=snapshot["active_plan_name"],
+                schedule={
+                    "state": "scheduled",
+                    "start_date": (today - timedelta(days=2)).isoformat(),
+                    "end_date": (today - timedelta(days=1)).isoformat(),
+                },
+            )
+        )
+        session.commit()
+    statements = []
+
+    def record(_conn, _cursor, statement, _parameters, _context, _many):
+        if "from milestone_runtime_states" in statement.lower():
+            statements.append(statement)
+
+    event.listen(client.app.state.engine, "before_cursor_execute", record)
+    try:
+        response = client.get(PORTFOLIO, headers=headers, params={"status": "all"})
+    finally:
+        event.remove(client.app.state.engine, "before_cursor_execute", record)
+    assert response.status_code == 200
+    assert len(statements) == 1
+    item = next(row for row in response.json() if row["id"] == project_id)
+    other = next(row for row in response.json() if row["id"] == second_id)
+    detail = client.get(f"{PORTFOLIO}/{project_id}", headers=headers).json()
+    fields = ("code", "name", "start_date", "end_date", "risk")
+    expected = [
+        {key: milestone[key] for key in fields}
+        for milestone in detail["milestones"]
+        if milestone["state"] != "not_applicable" and milestone["risk"] in ("overdue", "upcoming")
+    ]
+    assert item["risk_milestones"] == expected
+    assert any(row["code"] == milestone["code"] and row["risk"] == "overdue" for row in expected)
+    assert other["risk_milestones"] == [
+        {key: row[key] for key in fields}
+        for row in client.get(f"{PORTFOLIO}/{second_id}", headers=headers).json()["milestones"]
+        if row["state"] != "not_applicable" and row["risk"] in ("overdue", "upcoming")
+    ]
+    assert "risk_milestones" not in detail
+    assert "risk_milestones" not in client.get(PORTFOLIO, headers=headers).json()[0]
+    with client.app.state.session_factory() as session:
+        session.get(Project, uuid.UUID(project_id)).status = "closed"
+        session.commit()
+    assert (
+        next(
+            row
+            for row in client.get(PORTFOLIO, headers=headers, params={"status": "all"}).json()
+            if row["id"] == project_id
+        )["risk_milestones"]
+        == []
+    )

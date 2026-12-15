@@ -11,12 +11,18 @@ from project_manager_api.db.models import MilestoneRuntimeState
 
 
 def effective_project_snapshot(
-    session: Session, project_id: uuid.UUID, baseline: dict[str, Any]
+    session: Session,
+    project_id: uuid.UUID,
+    baseline: dict[str, Any],
+    states: list[MilestoneRuntimeState] | None = None,
 ) -> dict[str, Any]:
     snapshot = copy.deepcopy(baseline)
-    states = session.scalars(
-        select(MilestoneRuntimeState).where(MilestoneRuntimeState.project_id == project_id)
-    )
+    if states is None:
+        states = list(
+            session.scalars(
+                select(MilestoneRuntimeState).where(MilestoneRuntimeState.project_id == project_id)
+            )
+        )
     milestones = {
         item.get("code"): item for item in snapshot.get("milestones", []) if item.get("code")
     }

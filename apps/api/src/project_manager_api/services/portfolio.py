@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from project_manager_api.db.models import (
     Issue,
     IssueStatus,
+    MilestoneRuntimeState,
     MobileUser,
     Project,
     ProjectStatus,
@@ -18,6 +19,7 @@ from project_manager_api.db.models import (
 )
 from project_manager_api.services.errors import NotFoundError
 from project_manager_api.services.executive_access import require_executive_access
+from project_manager_api.services.member_roles import is_project_manager
 from project_manager_api.services.milestone_runtime import effective_project_snapshot
 from project_manager_api.services.operations import current_business_date
 from project_manager_api.services.projects import milestone_risk
@@ -30,7 +32,9 @@ class PortfolioService:
         self.settings = settings
         self.user = user
 
-    def list_projects(self, status: ProjectStatus = ProjectStatus.ACTIVE) -> list[dict[str, Any]]:
+    def list_projects(
+        self, status: Literal["active", "closed", "all"] = "active"
+    ) -> list[dict[str, Any]]:
         require_executive_access(self.session, self.user)
         projects = self.session.execute(
             select(Project, ProjectVersion)
@@ -39,7 +43,11 @@ class PortfolioService:
                 (ProjectVersion.project_id == Project.id)
                 & (ProjectVersion.version_number == Project.current_version_number),
             )
-            .where(Project.status == status)
+            .where(
+                Project.status.in_([ProjectStatus.ACTIVE, ProjectStatus.CLOSED])
+                if status == "all"
+                else Project.status == status
+            )
             .order_by(Project.created_at.desc(), Project.id)
         ).all()
         if not projects:
@@ -56,15 +64,36 @@ class PortfolioService:
             )
         }
         business_date = current_business_date(self.settings)
-        return [
-            self._summary(
+        states = defaultdict(list)
+        for state in self.session.scalars(
+            select(MilestoneRuntimeState).where(
+                MilestoneRuntimeState.project_id.in_([project.id for project, _ in projects])
+            )
+        ):
+            states[state.project_id].append(state)
+        result = []
+        for project, version in projects:
+            milestones = self._milestones(project, version, business_date, states[project.id])
+            summary = self._summary(
                 project,
-                self._milestones(project, version, business_date),
+                milestones,
                 business_date,
                 issue_counts.get(project.id, 0),
+                version.snapshot,
             )
-            for project, version in projects
-        ]
+            if status == "all":
+                summary["risk_milestones"] = [
+                    {
+                        key: milestone[key]
+                        for key in ("code", "name", "start_date", "end_date", "risk")
+                    }
+                    for milestone in milestones
+                    if project.status == ProjectStatus.ACTIVE
+                    and milestone["state"] != "not_applicable"
+                    and milestone["risk"] in ("overdue", "upcoming")
+                ]
+            result.append(summary)
+        return result
 
     def project_detail(self, project_id: uuid.UUID) -> dict[str, Any]:
         require_executive_access(self.session, self.user)
@@ -93,7 +122,7 @@ class PortfolioService:
             )
         )
         return {
-            **self._summary(project, milestones, business_date, len(issues)),
+            **self._summary(project, milestones, business_date, len(issues), version.snapshot),
             "milestones": milestones,
             "issues": [
                 {
@@ -108,9 +137,13 @@ class PortfolioService:
         }
 
     def _milestones(
-        self, project: Project, version: ProjectVersion, business_date: date
+        self,
+        project: Project,
+        version: ProjectVersion,
+        business_date: date,
+        states: list[MilestoneRuntimeState] | None = None,
     ) -> list[dict[str, Any]]:
-        snapshot = effective_project_snapshot(self.session, project.id, version.snapshot)
+        snapshot = effective_project_snapshot(self.session, project.id, version.snapshot, states)
         active_plan: dict[str, Any] = next(
             (
                 plan
@@ -147,6 +180,7 @@ class PortfolioService:
         milestones: list[dict[str, Any]],
         business_date: date,
         unresolved_issue_count: int,
+        snapshot: dict[str, Any],
     ) -> dict[str, Any]:
         risks = Counter(
             milestone["risk"]
@@ -165,6 +199,14 @@ class PortfolioService:
             "milestone_upcoming_count": risks["upcoming"],
             "milestone_overdue_count": risks["overdue"],
             "unresolved_issue_count": unresolved_issue_count,
+            "project_manager_name": next(
+                (
+                    member.get("name")
+                    for member in snapshot.get("members", [])
+                    if is_project_manager(member)
+                ),
+                None,
+            ),
         }
 
 

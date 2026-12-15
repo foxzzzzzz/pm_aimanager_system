@@ -7,7 +7,7 @@ import json
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Header, Request, Response, UploadFile
 from fastapi.encoders import jsonable_encoder
@@ -46,7 +46,6 @@ from project_manager_api.db.models import (
     IdempotencyRecord,
     MobileUser,
     NotificationDelivery,
-    ProjectStatus,
 )
 from project_manager_api.imports.errors import ImportErrorBase
 from project_manager_api.services.errors import (
@@ -397,7 +396,7 @@ def list_mobile_portfolio_projects(
     response: Response,
     session: SessionDependency,
     user: MobileUserDependency,
-    status: ProjectStatus = ProjectStatus.ACTIVE,
+    status: Literal["active", "closed", "all"] = "active",
 ) -> list[dict[str, Any]]:
     response.headers["Cache-Control"] = "no-store"
     return PortfolioService(session, request.app.state.settings, user).list_projects(status)
